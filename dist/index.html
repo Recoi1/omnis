@@ -28,6 +28,7 @@
   </nav>
 
   <div class="menu-right">
+    <button class="hdr-btn hdr-upd-pill" id="btn-update-pill" hidden title="New Omnis version available">&#8593; Update</button>
     <button class="hdr-btn hdr-ra" id="btn-ra-header" data-act="ra-account" title="RetroAchievements account">&#127942; Sign In</button>
   </div>
 </header>
@@ -100,6 +101,7 @@
       </div>
       <button id="btn-rewind" class="btn-ghost btn-sm" title="Rewind (Backspace or Select+Left)">&#8634;</button>
       <button id="btn-shot" class="btn-ghost btn-sm" title="Screenshot (F12)">&#128247;</button>
+      <button id="btn-rec" class="btn-ghost btn-sm" title="Record Gameplay Clip (.webm, F10)">&#9679; Rec</button>
       <button id="btn-fps-hud" class="btn-ghost btn-sm" title="Toggle FPS HUD (F9)">FPS</button>
       <button id="btn-play-pause" class="btn-primary btn-sm">Pause</button>
       <button id="btn-reset" class="btn-ghost btn-sm">Reset</button>
@@ -434,6 +436,26 @@
               <button class="btn-ghost btn-sm" id="btn-pick-cover">Browse Image&#8230;</button>
             </div>
             <input type="text" id="set-custom-image" class="s-input" placeholder="https://… or pick a local PNG/JPG image">
+          </div>
+          <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <div class="s-label">Soft-Patch File (ROM Hacks)</div>
+                <div class="s-help">Auto-loads matching .bps/.ips/.ups beside ROM, or pick one manually.</div>
+              </div>
+              <button class="btn-ghost btn-sm" id="btn-pick-patch">Browse&#8230;</button>
+            </div>
+            <input type="text" id="set-patch-path" class="s-input" placeholder="Auto-detect sidecar .bps / .ips / .ups">
+          </div>
+          <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <div class="s-label">ROM Integrity Hashes</div>
+                <div class="s-help">Verify CRC32, MD5 &amp; SHA-1 for patches and RetroAchievements.</div>
+              </div>
+              <button class="btn-ghost btn-sm" id="btn-calc-hashes">Compute Hashes</button>
+            </div>
+            <div id="gs-hash-box" class="hash-grid" hidden></div>
           </div>
           <div class="setting-row">
             <div>

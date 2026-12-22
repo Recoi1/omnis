@@ -252,6 +252,8 @@
     dsSrcImg: null,
     dsSrcW: 0,
     dsSrcH: 0,
+    mediaDest: null,
+    lastPatched: null,
     lastError: ""
   };
 
@@ -577,15 +579,18 @@
         S.lastError = "";
         S.sys = sysId;
         var biosPath = typeof optsOrBios === "string" ? optsOrBios : (optsOrBios && optsOrBios.biosPath ? optsOrBios.biosPath : null);
+        var patchPath = (optsOrBios && typeof optsOrBios === "object" && optsOrBios.patchPath) ? optsOrBios.patchPath : null;
         var resScale = (optsOrBios && typeof optsOrBios === "object" && optsOrBios.resScale) ? Number(optsOrBios.resScale) : 1;
         var widescreen = !!(optsOrBios && typeof optsOrBios === "object" && optsOrBios.widescreen);
         var customTextures = !!(optsOrBios && typeof optsOrBios === "object" && optsOrBios.customTextures);
         var runAhead = (optsOrBios && typeof optsOrBios === "object" && optsOrBios.runAhead) ? Number(optsOrBios.runAhead) : 0;
+        S.lastPatched = null;
         try {
           var res = await invoke("native_load", {
             sys: sysId,
             path: romPath,
             biosPath: biosPath || null,
+            patchPath: patchPath || null,
             resScale: resScale,
             widescreen: widescreen,
             customTextures: customTextures,
@@ -595,6 +600,7 @@
             S.lastError = (res && res.error) ? res.error : ("failed to boot " + sysId.toUpperCase());
             return false;
           }
+          S.lastPatched = res.patched || null;
           S.sampleRate = res.sample_rate || 48000;
           S.loaded = true;
           S.lastMs = 0; S.accumMs = 0; S.startSec = 0; S.touchDown = false;
@@ -632,6 +638,16 @@
         return await invoke("native_apply_cheats", { cheats: cheats || [] });
       },
       getStats: function () { return { fps: S.fps, w: S.w, h: S.h }; },
+      getLastPatched: function () { return S.lastPatched; },
+      getAudioMediaStream: function () {
+        ensureAudio();
+        if (!S.audioCtx || !S.gainNode || !S.audioCtx.createMediaStreamDestination) return null;
+        if (!S.mediaDest) {
+          S.mediaDest = S.audioCtx.createMediaStreamDestination();
+          S.gainNode.connect(S.mediaDest);
+        }
+        return S.mediaDest.stream;
+      },
       reset: async function () {
         if (!S.loaded) return false;
         await invoke("native_reset");

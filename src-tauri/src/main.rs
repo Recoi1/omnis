@@ -1,8 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod core_manager;
+mod discord_rpc;
 mod native_core;
 mod netplay;
+mod patcher;
+mod rom_hash;
 mod vb_core;
 
 use serde::Serialize;
@@ -201,6 +204,7 @@ fn native_load(
     sys: String,
     path: String,
     bios_path: Option<String>,
+    patch_path: Option<String>,
     res_scale: Option<i32>,
     widescreen: Option<bool>,
     custom_textures: Option<bool>,
@@ -211,16 +215,24 @@ fn native_load(
         Ok(p) => p,
         Err(e) => return serde_json::json!({ "ok": false, "error": e }),
     };
+    let (final_path, applied_patch) = match patcher::resolve_patched_rom(
+        &resolved_path,
+        patch_path.as_deref(),
+        &core_manager::rom_cache_dir(),
+    ) {
+        Ok(pair) => pair,
+        Err(e) => return serde_json::json!({ "ok": false, "error": format!("ROM patch error: {e}") }),
+    };
     match native_core::load(
         sys,
-        resolved_path,
+        final_path,
         bios_path,
         res_scale.unwrap_or(1),
         widescreen.unwrap_or(false),
         custom_textures.unwrap_or(false),
         run_ahead.unwrap_or(0),
     ) {
-        Ok(sr) => serde_json::json!({ "ok": true, "sample_rate": sr }),
+        Ok(sr) => serde_json::json!({ "ok": true, "sample_rate": sr, "patched": applied_patch }),
         Err(e) => serde_json::json!({ "ok": false, "error": e }),
     }
 }
@@ -599,6 +611,75 @@ fn netplay_sync() -> serde_json::Value {
 #[tauri::command]
 fn netplay_status() -> serde_json::Value {
     netplay::status()
+}
+
+#[tauri::command]
+fn pick_patch_file() -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title("Select Soft-Patch File (.bps, .ips, .ups)")
+        .add_filter("ROM Patches", &["bps", "ips", "ups"])
+        .pick_file()
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn rom_hashes(path: String) -> serde_json::Value {
+    tauri::async_runtime::spawn_blocking(move || match rom_hash::hash_file(Path::new(&path)) {
+        Ok(v) => v,
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    })
+    .await
+    .unwrap_or_else(|_| serde_json::json!({ "ok": false, "error": "hash worker error" }))
+}
+
+#[tauri::command]
+fn save_video_clip(game_name: String, webm_bytes: Vec<u8>) -> serde_json::Value {
+    let clean: String = game_name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ' ' { c } else { '_' })
+        .take(48)
+        .collect();
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let path = core_manager::clips_dir().join(format!("{}_{}.webm", clean.trim(), ts));
+    match std::fs::write(&path, &webm_bytes) {
+        Ok(_) => serde_json::json!({ "ok": true, "path": path.to_string_lossy(), "bytes": webm_bytes.len() }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
+    }
+}
+
+#[tauri::command]
+fn open_clips_folder() -> serde_json::Value {
+    match core_manager::open_clips_folder() {
+        Ok(p) => serde_json::json!({ "ok": true, "path": p }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn cache_stats() -> serde_json::Value {
+    let (files, bytes) = core_manager::cache_stats();
+    serde_json::json!({ "files": files, "bytes": bytes })
+}
+
+#[tauri::command]
+fn clear_temp_cache() -> serde_json::Value {
+    match core_manager::clear_temp_cache() {
+        Ok((files, bytes)) => serde_json::json!({ "ok": true, "files": files, "bytes": bytes }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+async fn discord_set_presence(enabled: bool, game: Option<String>, system: Option<String>) -> serde_json::Value {
+    let ok = tauri::async_runtime::spawn_blocking(move || {
+        discord_rpc::set_presence(enabled, game.as_deref(), system.as_deref())
+    })
+    .await
+    .unwrap_or(false);
+    serde_json::json!({ "ok": ok })
 }
 
 #[tauri::command]
@@ -1247,6 +1328,7 @@ fn main() {
             backup_all_saves, restore_all_saves, portable_status, toggle_portable_mode,
             install_texture_pack, import_dropped_paths, pick_cover_image, check_updates, install_latest_update,
             netplay_host, netplay_join, netplay_disconnect, netplay_sync, netplay_status,
+            pick_patch_file, rom_hashes, save_video_clip, open_clips_folder, cache_stats, clear_temp_cache, discord_set_presence,
             gamepad_poll, gamepad_list,
             ra_login, ra_logout, ra_set_options, ra_load_game, ra_unload_game, ra_poll_state, ra_get_achievements, ra_tick_ext_ram,
             pick_folder, scan_folder, quit, lookup

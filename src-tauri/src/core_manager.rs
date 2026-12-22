@@ -1099,6 +1099,64 @@ pub fn open_screenshots_folder() -> Result<String, String> {
     Ok(s)
 }
 
+pub fn clips_dir() -> PathBuf {
+    if is_portable() {
+        let d = app_data_root().join("clips");
+        let _ = fs::create_dir_all(&d);
+        return d;
+    }
+    let home = std::env::var("USERPROFILE").unwrap_or_default();
+    let d = Path::new(&home).join("Documents").join("Omnis").join("clips");
+    let _ = fs::create_dir_all(&d);
+    d
+}
+
+pub fn open_clips_folder() -> Result<String, String> {
+    let dir = clips_dir();
+    let s = dir.to_string_lossy().into_owned();
+    Command::new("explorer.exe").arg(&s).spawn().map_err(|e| e.to_string())?;
+    Ok(s)
+}
+
+fn dir_stats_recursive(dir: &Path) -> (usize, u64) {
+    let mut files = 0usize;
+    let mut bytes = 0u64;
+    if let Ok(rd) = fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                let (f, b) = dir_stats_recursive(&p);
+                files += f;
+                bytes += b;
+            } else if let Ok(m) = p.metadata() {
+                files += 1;
+                bytes += m.len();
+            }
+        }
+    }
+    (files, bytes)
+}
+
+pub fn cache_stats() -> (usize, u64) {
+    dir_stats_recursive(&rom_cache_dir())
+}
+
+pub fn clear_temp_cache() -> Result<(usize, u64), String> {
+    let dir = rom_cache_dir();
+    let (files, bytes) = dir_stats_recursive(&dir);
+    if let Ok(rd) = fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                let _ = fs::remove_dir_all(&p);
+            } else {
+                let _ = fs::remove_file(&p);
+            }
+        }
+    }
+    Ok((files, bytes))
+}
+
 pub fn backup_all_saves(dest_zip: &Path) -> Result<(usize, u64), String> {
     let dir = saves_dir();
     let out_file = File::create(dest_zip).map_err(|e| e.to_string())?;
