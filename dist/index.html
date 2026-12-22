@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Omnis</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<canvas id="bg-fx" aria-hidden="true"></canvas>
+<div class="halftone-grain" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
+
+<!-- Clean Modern App Header -->
+<header class="menubar" id="menubar">
+  <div class="brand" id="brand-home" title="Back to Library">
+    <img id="brand-icon" class="brand-icon" src="assets/icon-crimson.jpg" alt="Omnis">
+    <span class="brand-name">OMNIS</span>
+  </div>
+
+  <nav class="header-actions" aria-label="Primary actions">
+    <button class="hdr-btn hdr-primary" data-act="add-folder" title="Add a folder containing ROMs">+ Add Folder</button>
+    <button class="hdr-btn" data-act="load-rom" title="Open a single ROM file">Open ROM</button>
+    <button class="hdr-btn" data-act="folders" id="btn-hdr-folders" title="Manage watched ROM folders">Folders</button>
+    <button class="hdr-btn" data-act="systems" title="View built-in systems &amp; Core Downloader">Cores</button>
+  </nav>
+
+  <div class="menu-right">
+    <button class="hdr-btn hdr-ra" id="btn-ra-header" data-act="ra-account" title="RetroAchievements account">&#127942; Sign In</button>
+  </div>
+</header>
+
+<!-- Library View -->
+<main id="library" class="library">
+  <section class="hero-card" id="hero-banner">
+    <div class="hero-left">
+      <div class="hero-kicker">ALL-IN-ONE EMULATOR</div>
+      <h1 class="hero-heading">OMNIS</h1>
+      <p class="hero-sub">Add a ROM folder to detect your games, fetch official cover art, and play instantly.</p>
+      <div class="hero-actions">
+        <button class="btn-primary" data-act="add-folder">+ Add ROM Folder</button>
+        <button class="btn-ghost" data-act="load-rom">Open Single ROM</button>
+      </div>
+    </div>
+    <div class="hero-art-frame">
+      <img id="hero-img" class="hero-img" src="assets/hero-crimson.jpg" alt="Omnis">
+    </div>
+  </section>
+
+  <section class="toolbar" id="toolbar">
+    <div class="search-wrap">
+      <span class="search-ico">&#8981;</span>
+      <input type="text" id="search" placeholder="Search games&#8230;" autocomplete="off">
+    </div>
+    <div class="sys-pills" id="sys-pills"></div>
+    <div class="toolbar-right">
+      <select id="lib-sort" class="s-select lib-sort-sel" title="Sort library">
+        <option value="name">Sort: A–Z</option>
+        <option value="recent">Sort: Recent</option>
+        <option value="playtime">Sort: Most Played</option>
+        <option value="sys">Sort: System</option>
+      </select>
+      <button class="btn-icon" id="btn-grid-size" title="Cycle cover grid size">&#9638;</button>
+      <span class="lib-count" id="lib-count">0 games</span>
+      <button class="btn-icon" data-act="refresh" title="Scan folders for new or removed games">&#8635; Refresh</button>
+      <button class="btn-icon" data-act="rescrape" title="Fetch cover art and descriptions">&#10022; Fetch Art</button>
+    </div>
+  </section>
+
+  <section id="recent-strip" class="recent-strip" hidden>
+    <div class="recent-head">CONTINUE PLAYING</div>
+    <div id="recent-row" class="recent-row"></div>
+  </section>
+
+  <div id="games" class="game-grid"></div>
+</main>
+
+<!-- Full-Height Play Screen -->
+<main id="play" class="play" hidden>
+  <div class="play-bar">
+    <div class="play-bar-left">
+      <button id="back" class="btn-ghost btn-sm">&#8249; Library</button>
+      <span class="badge-builtin" id="play-sys-badge">GB</span>
+      <span class="play-title" id="play-title">Game</span>
+    </div>
+    <div class="play-bar-right">
+      <select id="play-disc-sel" class="s-select play-disc-sel" hidden title="Swap Disc"></select>
+      <div class="state-group" id="state-group" title="Save States (F5 = Save, F8 = Load · Select+R1/L1 on controller)">
+        <button class="slot-btn active" data-slot="1" title="Save Slot 1">1</button>
+        <button class="slot-btn" data-slot="2" title="Save Slot 2">2</button>
+        <button class="slot-btn" data-slot="3" title="Save Slot 3">3</button>
+        <button id="btn-state-save" class="btn-ghost btn-sm" title="Save State (F5)">Save</button>
+        <button id="btn-state-load" class="btn-ghost btn-sm" title="Load State (F8)">Load</button>
+        <div id="state-preview" class="state-preview" hidden>
+          <img id="state-preview-img" alt="Slot preview">
+          <div class="state-preview-meta" id="state-preview-meta"></div>
+        </div>
+      </div>
+      <button id="btn-rewind" class="btn-ghost btn-sm" title="Rewind (Backspace or Select+Left)">&#8634;</button>
+      <button id="btn-shot" class="btn-ghost btn-sm" title="Screenshot (F12)">&#128247;</button>
+      <button id="btn-fps-hud" class="btn-ghost btn-sm" title="Toggle FPS HUD (F9)">FPS</button>
+      <button id="btn-play-pause" class="btn-primary btn-sm">Pause</button>
+      <button id="btn-reset" class="btn-ghost btn-sm">Reset</button>
+      <button id="btn-ff" class="btn-ghost btn-sm" title="Toggle 2x speed (or hold Tab)">2x</button>
+      <button id="btn-ra-drawer" class="btn-ghost btn-sm" title="RetroAchievements">&#127942;</button>
+      <button id="btn-game-settings" class="btn-ghost btn-sm" data-act="game-settings">&#9881; Settings</button>
+      <button id="btn-fullscreen" class="btn-ghost btn-sm" data-act="fullscreen" title="Fullscreen (F11)">&#9974;</button>
+    </div>
+  </div>
+
+  <div class="play-viewport" id="play-viewport">
+    <div id="fps-hud" class="fps-hud" hidden>60 FPS</div>
+    <div class="crt-bezel" id="crt-bezel">
+      <div class="crt-inner" id="crt-inner">
+        <canvas id="emu-screen"></canvas>
+        <div class="lcd-scanline" id="lcd-scanline"></div>
+      </div>
+    </div>
+
+    <!-- Quick In-Game Pause Overlay (Esc or Controller Guide) -->
+    <div id="pause-overlay" class="pause-overlay" hidden>
+      <div class="pause-card">
+        <div class="pause-kicker">PAUSED</div>
+        <div class="pause-title" id="pause-game-title">Game</div>
+        <div class="pause-actions">
+          <button class="btn-primary pause-menu-btn" id="po-resume">&#9654; Resume Game</button>
+          <div class="pause-row">
+            <button class="btn-ghost pause-menu-btn" id="po-save">Save State (F5)</button>
+            <button class="btn-ghost pause-menu-btn" id="po-load">Load State (F8)</button>
+          </div>
+          <div class="pause-row">
+            <button class="btn-ghost pause-menu-btn" id="po-rewind">&#8634; Rewind</button>
+            <button class="btn-ghost pause-menu-btn" id="po-shot">&#128247; Screenshot</button>
+          </div>
+          <button class="btn-ghost pause-menu-btn" id="po-cheats">Cheats &amp; Settings</button>
+          <button class="btn-ghost pause-menu-btn pause-danger" id="po-quit">&#8249; Quit to Library</button>
+        </div>
+        <div class="pause-hint">Press Esc or Guide to resume &middot; Select+R1/L1 for instant Save/Load</div>
+      </div>
+    </div>
+
+    <!-- In-Game RetroAchievements Slide-Over Drawer -->
+    <aside class="ra-drawer" id="ra-drawer" hidden>
+      <div class="ra-drawer-bar">
+        <span>ACHIEVEMENTS</span>
+        <button class="modal-close" id="ra-drawer-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="ra-drawer-head" id="ra-drawer-head-info"></div>
+      <div class="ra-drawer-filters">
+        <button class="ra-filter-btn active" data-ra-filter="all">All</button>
+        <button class="ra-filter-btn" data-ra-filter="locked">Locked</button>
+        <button class="ra-filter-btn" data-ra-filter="unlocked">Unlocked</button>
+      </div>
+      <div class="ra-drawer-list" id="ra-drawer-list"></div>
+    </aside>
+  </div>
+</main>
+
+<!-- Streamlined Per-Game Settings Modal (3 Clear Tabs) -->
+<div class="modal-backdrop" id="settings-modal" hidden>
+  <div class="modal-card modal-settings">
+    <div class="modal-head">
+      <span>GAME SETTINGS</span>
+      <button class="modal-close" id="settings-close" aria-label="Close">&times;</button>
+    </div>
+
+    <div class="game-settings-header">
+      <img id="gs-cover" class="gs-cover" src="assets/icon-crimson.jpg" alt="">
+      <div class="gs-meta">
+        <div class="gs-title-row">
+          <span class="badge-builtin" id="gs-sys">GB</span>
+          <strong id="gs-title">Game Title</strong>
+        </div>
+        <div class="gs-path" id="gs-path"></div>
+      </div>
+      <button class="btn-ghost btn-sm" id="btn-reset-game">Reset Defaults</button>
+    </div>
+
+    <div class="settings-layout">
+      <aside class="settings-tabs">
+        <button class="stab active" data-stab="display" id="tab-display">Display &amp; Audio</button>
+        <button class="stab" data-stab="controls" id="tab-controls">Controls</button>
+        <button class="stab" data-stab="cheats" id="tab-cheats">Cheats</button>
+        <button class="stab" data-stab="info" id="tab-info">Game Info</button>
+      </aside>
+
+      <div class="settings-panes">
+        <!-- Tab 1: Display & Audio (Built-In Games) -->
+        <section class="spane" data-spane="display">
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Screen Size</div>
+              <div class="s-help">Choose how the game fills the window.</div>
+            </div>
+            <select id="set-scale" class="s-select">
+              <option value="fit">Fit Screen</option>
+              <option value="integer">Pixel Perfect</option>
+              <option value="stretch">Fill Screen</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Sharpness</div>
+              <div class="s-help">Crisp retro pixels or smooth edges.</div>
+            </div>
+            <select id="set-filter" class="s-select">
+              <option value="pixelated">Crisp Pixels</option>
+              <option value="smooth">Smooth</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Volume <strong id="vol-readout">100%</strong></div>
+              <div class="s-help">Saved per game.</div>
+            </div>
+            <input type="range" id="set-volume" class="s-range" min="0" max="100" value="100">
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Game Speed</div>
+              <div class="s-help">Hold Fast-Forward anytime for instant boost.</div>
+            </div>
+            <select id="set-speed" class="s-select">
+              <option value="1">1.0x (Normal)</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2.0x</option>
+              <option value="3">3.0x</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Screen Shader</div>
+              <div class="s-help">Optional CRT phosphor curvature or handheld LCD pixel grid.</div>
+            </div>
+            <select id="set-shader" class="s-select">
+              <option value="none">None (Clean)</option>
+              <option value="crt">CRT Phosphor + Curve</option>
+              <option value="lcd">Handheld LCD Grid</option>
+              <option value="scanlines">Crisp Scanlines</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Scanline / Grid Strength <strong id="scanline-readout">0%</strong></div>
+              <div class="s-help">Overlay opacity (0% = off unless a shader is active).</div>
+            </div>
+            <input type="range" id="set-scanlines" class="s-range" min="0" max="45" value="0">
+          </div>
+          <div class="setting-row" id="row-dmg-palette" hidden>
+            <div>
+              <div class="s-label">Game Boy Color Tint</div>
+              <div class="s-help">Palette for original monochrome Game Boy games.</div>
+            </div>
+            <select id="set-palette" class="s-select">
+              <option value="crimson">Crimson</option>
+              <option value="dmggreen">Classic Green</option>
+              <option value="pocket">Pocket Mono</option>
+              <option value="gray">Grayscale</option>
+            </select>
+          </div>
+          <div class="setting-row" id="row-3d-res" hidden>
+            <div>
+              <div class="s-label">3D Internal Resolution</div>
+              <div class="s-help">Crisper 3D rendering (applies next game boot).</div>
+            </div>
+            <select id="set-res3d" class="s-select">
+              <option value="1">1x Native</option>
+              <option value="2">2x HD (720p/1080p)</option>
+              <option value="3">3x Full HD</option>
+            </select>
+          </div>
+          <div class="setting-row" id="row-3d-wide" hidden>
+            <div>
+              <div class="s-label">Widescreen (16:9)</div>
+              <div class="s-help">Expand 3D camera aspect ratio (applies next game boot).</div>
+            </div>
+            <input type="checkbox" id="set-widescreen" class="ra-check">
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Auto-Save &amp; Instant Resume</div>
+              <div class="s-help">Automatically save state on exit and resume right where you left off.</div>
+            </div>
+            <input type="checkbox" id="set-autosave" class="ra-check">
+          </div>
+          <div class="setting-row" id="row-bios-path" hidden style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <div class="s-label">System BIOS File</div>
+                <div class="s-help">Auto-detected from Documents\Omnis\bios, or pick manually.</div>
+              </div>
+              <button class="btn-ghost btn-sm" id="btn-pick-bios">Browse&#8230;</button>
+            </div>
+            <input type="text" id="set-bios-path" class="s-input" placeholder="Auto-detect">
+          </div>
+        </section>
+
+        <!-- Tab 2: Controls (Interactive Visual Controller Diagram) -->
+        <section class="spane" data-spane="controls" hidden>
+          <div class="pad-bar">
+            <div class="pad-bar-left">
+              <span class="pad-badge" id="pad-kind-badge">PAD</span>
+              <div>
+                <div class="s-label" id="pad-status-name">No controller connected</div>
+                <div class="s-help" id="pad-live-test">Plug in any Xbox, PlayStation, Switch, or USB controller.</div>
+              </div>
+            </div>
+            <select id="set-pad-device" class="s-select" hidden title="Select controller for this game">
+              <option value="-1">Auto (Any Controller)</option>
+            </select>
+          </div>
+
+          <div class="ctrl-toolbar">
+            <div class="ctrl-mode-group" role="tablist">
+              <button class="ctrl-mode-btn active" id="ctrl-mode-kb" data-ctrl-mode="kb">Keyboard</button>
+              <button class="ctrl-mode-btn" id="ctrl-mode-pad" data-ctrl-mode="pad">Controller</button>
+            </div>
+            <div class="ctrl-toolbar-right">
+              <button class="bind-btn ctrl-ff-btn" id="btn-bind-ff" title="Click to rebind Fast-Forward">Fast-Forward: Tab</button>
+              <button class="btn-ghost btn-sm" id="btn-reset-binds">Reset</button>
+            </div>
+          </div>
+
+          <div id="ctrl-visual-wrap" class="ctrl-stage-wrap">
+            <div class="ctrl-stage" id="ctrl-stage">
+              <img id="ctrl-stage-img" class="ctrl-stage-img" src="assets/controllers/gb.jpg" alt="Controller">
+              <div id="ctrl-pins" class="ctrl-pins"></div>
+            </div>
+            <div class="ctrl-hud" id="ctrl-hud">Click any button on the controller to rebind it.</div>
+          </div>
+
+          <div id="ctrl-list-wrap" hidden>
+            <div class="binds-head">
+              <span>Button</span>
+              <span>Keyboard</span>
+              <span>Controller</span>
+            </div>
+            <div class="binds-list" id="binds-list"></div>
+          </div>
+
+          <div class="setting-row" style="margin-top:8px;">
+            <div>
+              <div class="s-label">Analog Stick Deadzone <strong id="deadzone-readout">12%</strong></div>
+              <div class="s-help">Increase if your thumbstick drifts slightly at rest.</div>
+            </div>
+            <input type="range" id="set-deadzone" class="s-range" min="5" max="35" value="12">
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Turbo / Rapid-Fire</div>
+              <div class="s-help">Auto-pulse held buttons for shooters and action games.</div>
+            </div>
+            <div class="turbo-controls">
+              <label class="turbo-chk"><input type="checkbox" id="set-turbo-a" class="ra-check"> A</label>
+              <label class="turbo-chk"><input type="checkbox" id="set-turbo-b" class="ra-check"> B</label>
+              <select id="set-turbo-hz" class="s-select" style="min-width:110px;">
+                <option value="0">Off</option>
+                <option value="10">10 Hz</option>
+                <option value="15">15 Hz</option>
+                <option value="30">30 Hz</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="s-actions" style="justify-content:flex-start;">
+            <button class="btn-link" id="btn-toggle-ctrl-view">Switch to list view</button>
+          </div>
+        </section>
+
+        <!-- Tab 3: Cheats (Action Replay / Gecko / GameShark — Libretro Cores) -->
+        <section class="spane" data-spane="cheats" hidden>
+          <p class="s-banner">Add Action Replay, Gecko, or GameShark codes for this game (supported on Dolphin, PPSSPP, Azahar, Flycast, Beetle Saturn, melonDS, mGBA &amp; SameBoy).</p>
+          <div class="cheat-add-row">
+            <input type="text" id="cheat-name-in" class="s-input" placeholder="Cheat name (e.g. Infinite Lives)" style="flex:1;">
+            <input type="text" id="cheat-code-in" class="s-input" placeholder="Code (e.g. 04123456 00000063)" style="flex:1.4;">
+            <button class="btn-primary btn-sm" id="btn-cheat-add">+ Add</button>
+          </div>
+          <div id="cheats-list" class="cheats-list"></div>
+        </section>
+
+        <!-- Tab 4: Game Info & Cover Art (All Games) -->
+        <section class="spane" data-spane="info" hidden>
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Playtime &amp; Favorite</div>
+              <div class="s-help" id="gs-playtime-info">Not played yet</div>
+            </div>
+            <button class="btn-ghost btn-sm" id="btn-toggle-fav">&#9734; Favorite</button>
+          </div>
+          <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div class="s-label">Custom Title</div>
+            <input type="text" id="set-custom-title" class="s-input" placeholder="Leave blank to use automatic title">
+          </div>
+          <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div class="s-label">Custom Cover Art</div>
+              <button class="btn-ghost btn-sm" id="btn-pick-cover">Browse Image&#8230;</button>
+            </div>
+            <input type="text" id="set-custom-image" class="s-input" placeholder="https://… or pick a local PNG/JPG image">
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Refresh Cover Art &amp; Info</div>
+              <div class="s-help">Re-fetch box art and description for this game.</div>
+            </div>
+            <button class="btn-primary btn-sm" id="btn-rescrape-one">&#8635; Refresh</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RetroAchievements Account Modal -->
+<div class="modal-backdrop" id="ra-modal" hidden>
+  <div class="modal-card modal-ra">
+    <div class="modal-head">
+      <span>RETROACHIEVEMENTS</span>
+      <button class="modal-close" id="ra-modal-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form id="ra-login-form" class="ra-form">
+        <p class="s-banner">Sign in with your <strong>retroachievements.org</strong> account to earn achievements and track progress. Only a session token is stored — never your password.</p>
+        <div class="ra-field">
+          <label class="s-label" for="ra-user-input">Username</label>
+          <input type="text" id="ra-user-input" class="s-input" autocomplete="username" placeholder="Username">
+        </div>
+        <div class="ra-field">
+          <label class="s-label" for="ra-pass-input">Password</label>
+          <input type="password" id="ra-pass-input" class="s-input" autocomplete="current-password" placeholder="Password">
+        </div>
+        <div class="ra-err" id="ra-login-err"></div>
+        <div class="s-actions">
+          <button type="submit" class="btn-primary" id="ra-login-submit">Sign In</button>
+        </div>
+      </form>
+
+      <div id="ra-profile-view" hidden>
+        <div class="ra-profile-card">
+          <img id="ra-prof-avatar" class="ra-prof-avatar" src="assets/icon-crimson.jpg" alt="">
+          <div>
+            <div class="ra-prof-name" id="ra-prof-name">Player</div>
+            <div class="s-help" id="ra-prof-score">0 pts</div>
+          </div>
+          <button class="btn-ghost btn-sm" id="ra-logout-btn" style="margin-left:auto;">Sign Out</button>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div class="s-label">Hardcore Mode</div>
+            <div class="s-help">Softcore unlocks work immediately. Hardcore requires official emulator allowlisting by RetroAchievements.</div>
+          </div>
+          <input type="checkbox" id="ra-opt-hardcore" class="ra-check">
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Achievement Unlock Toast Stack -->
+<div class="ra-toast-stack" id="ra-toast-stack" aria-live="polite"></div>
+
+<!-- Info Modal (Folders / Systems) -->
+<div class="modal-backdrop" id="modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <span id="modal-title">OMNIS</span>
+      <button class="modal-close" id="modal-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<!-- Minimal Clean Status Bar -->
+<footer class="statusbar" id="statusbar">
+  <span class="stat" id="stat-status">Ready</span>
+  <div class="statusbar-right">
+    <button class="stat stat-btn" id="stat-pad" title="Click to configure controller">No controller</button>
+    <button class="stat stat-btn" id="stat-vol" hidden title="Click to mute/unmute">Volume 100%</button>
+  </div>
+</footer>
+
+<script src="js/gb/binjgb.js"></script>
+<script src="js/nes/binjnes.js"></script>
+<script src="js/snes/lakesnes.js"></script>
+<script src="js/omnis-gamepad.js"></script>
+<script src="js/omnis-ctrl-map.js"></script>
+<script src="js/omnis-gb.js"></script>
+<script src="js/omnis-nes.js"></script>
+<script src="js/omnis-snes.js"></script>
+<script src="js/omnis-native.js"></script>
+<script src="js/omnis-ra.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

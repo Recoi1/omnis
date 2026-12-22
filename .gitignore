@@ -1,0 +1,14 @@
+# Rust / Tauri build outputs
+src-tauri/target/
+src-tauri/WixTools/
+*.exe
+*.msi
+*.dll
+*.pdb
+*.lib
+*.exp
+
+# Local scratch & handover notes
+HANDOVER.md
+.DS_Store
+Thumbs.db

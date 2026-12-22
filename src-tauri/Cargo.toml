@@ -1,0 +1,23 @@
+[package]
+name = "omnis"
+version = "1.3.0"
+description = "Omnis - all-in-one emulation, in Rust"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = "0.15"
+ureq = { version = "2", features = ["json"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+rustual-boy-core = { path = "../../omnis/reference/rustual-boy/rustual-boy-core" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
+opt-level = "s"

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Omnis",
+  "version": "1.3.0",
+  "identifier": "com.omnis.emulator",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Omnis",
+        "width": 1160,
+        "height": 840,
+        "minWidth": 820,
+        "minHeight": 600,
+        "resizable": true,
+        "backgroundColor": "#0c0608"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "publisher": "Omnis",
+    "shortDescription": "All-in-One Desktop Emulator",
+    "longDescription": "Omnis is a native Windows All-in-One Emulator featuring 34 bundled non-GPL retro consoles, RetroAchievements, universal controller support, save states, and an on-demand Runtime Core Downloader.",
+    "licenseFile": "../THIRD_PARTY_LICENSES.txt",
+    "resources": {
+      "omnis_native.dll": "omnis_native.dll",
+      "play_libretro.dll": "play_libretro.dll",
+      "SDL3.dll": "SDL3.dll",
+      "Database/Super Famicom Boards.bml": "Database/Super Famicom Boards.bml",
+      "../THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ]
+  }
+}

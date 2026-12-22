@@ -1,0 +1,121 @@
+OMNIS — THIRD-PARTY LICENSES & NOTICES
+================================================================================
+
+Omnis strictly bundles ONLY permissively licensed (MIT, ISC, BSD, Zlib,
+Apache-2.0, Unlicense, Artistic-2.0) emulation cores and libraries in its
+repository and distributed Windows installer.
+
+ZERO GPL or LGPL code or binaries are bundled in Omnis. Any optional GPL cores
+(such as Dolphin, PPSSPP, Azahar, Flycast, Beetle Saturn, melonDS DS, PCSX2,
+RPCS3, shadPS4, Vita3K, xemu, xbased, Lazuli) are fetched directly from their
+official upstream releases at runtime into the user's AppData directory upon
+explicit user action.
+
+--------------------------------------------------------------------------------
+1. Bundled Emulation Cores & Frameworks
+--------------------------------------------------------------------------------
+
+* ares (Multi-System Core: Game Boy/Color, NES/Famicom, SNES/Super Famicom,
+  Genesis/32X/Sega CD/SMS/GG/SG-1000/SC-3000, PC Engine/SuperGrafx, PlayStation 1,
+  Nintendo 64, WonderSwan/Color/PCv2, Neo Geo AES/MVS, Neo Geo Pocket/Color,
+  Atari 2600/5200, ColecoVision, MSX, ZX Spectrum, My Vision)
+  License: ISC License
+  Copyright (c) ares team, Near et al.
+  https://ares-emu.net/
+
+* SkyEmu (Game Boy Advance & Nintendo DS Core)
+  License: MIT License
+  Copyright (c) skylersaleh
+  https://github.com/skylersaleh/SkyEmu
+
+* Play! (PlayStation 2 Core — play_libretro.dll)
+  License: BSD-2-Clause License
+  Copyright (c) Jean-Philip Desjardins
+  https://purei.org/
+
+* binjgb (Game Boy & Game Boy Color WASM Core)
+  License: MIT License
+  Copyright (c) Ben Smith
+  https://github.com/binji/binjgb
+
+* binjnes (NES / Famicom WASM Core)
+  License: MIT License
+  Copyright (c) Ben Smith
+  https://github.com/binji/binjnes
+
+* LakeSnes (SNES / Super Famicom WASM Core)
+  License: MIT License
+  Copyright (c) elzo-d
+  https://github.com/elzo-d/LakeSnes
+
+* rustual-boy-core (Nintendo Virtual Boy Core)
+  License: MIT / Apache-2.0 Dual License
+  Copyright (c) rustual-boy contributors
+  https://github.com/ferrisstreamsstuff/rustual-boy
+
+* Muhtari (Atari 7800 ProSystem Core)
+  License: MIT License
+  https://github.com/r57shell / Muhtari contributors
+
+* MiniBread (Nintendo Pokemon Mini Core)
+  License: MIT License
+
+* floooh/chips (Commodore 64, Amstrad CPC, Commodore VIC-20 Cores)
+  License: Zlib License
+  Copyright (c) Andre Weissflog
+  https://github.com/floooh/chips
+
+* Handy (Atari Lynx Core)
+  License: Zlib License
+  Copyright (c) K. Wilkins & libretro contributors
+
+* Potator (Watara Supervision Core)
+  License: MIT / Permissive License
+
+* gw-libretro (Nintendo Game & Watch Simulator)
+  License: Zlib License
+  Copyright (c) Andre Leiradella
+
+* O2EM (Magnavox Odyssey 2 / Videopac Core)
+  License: Artistic License 2.0
+  Copyright (c) Daniel Boris, Andre de la Rocha, Arlindo M. de Oliveira
+
+* Omnis CHIP-8 Core
+  License: MIT License
+
+--------------------------------------------------------------------------------
+2. Bundled Libraries & Runtime Components
+--------------------------------------------------------------------------------
+
+* Tauri v2 (Desktop Application Framework)
+  License: MIT / Apache-2.0 Dual License
+  https://tauri.app/
+
+* SDL3 (Simple DirectMedia Layer — Controller Input)
+  License: Zlib License
+  https://libsdl.org/
+
+* rcheevos (RetroAchievements Client Library)
+  License: MIT License
+  Copyright (c) RetroAchievements
+  https://github.com/RetroAchievements/rcheevos
+
+* libchdr (Compressed Hunks of Data Reader)
+  License: BSD-3-Clause License
+
+* miniz / zip / 7z extraction crates, ureq, serde, rfd, libloading
+  License: MIT / Apache-2.0 / Zlib
+
+--------------------------------------------------------------------------------
+Standard Permissive License Text (MIT / ISC Summary)
+--------------------------------------------------------------------------------
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of these software components and associated documentation files, to deal in
+them without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies, subject to
+including the above copyright notices and this permission notice in all copies
+or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
