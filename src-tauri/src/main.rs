@@ -30,6 +30,15 @@ mod save_vault;
 mod steam_sync;
 mod streamer_hub;
 mod translator;
+mod v4_audio;
+mod v4_devtools;
+mod v4_gameplay;
+mod v4_hardware;
+mod v4_library;
+mod v4_qol;
+mod v4_social;
+mod v4_speedrun;
+mod v4_system;
 mod vb_core;
 
 use serde::Serialize;
@@ -2287,6 +2296,161 @@ fn core_launch_standalone(core_id: String, path: String) -> serde_json::Value {
     }
 }
 
+// ── Omnis v4.0 ("The Omnis 100") Tauri Command Surface ───────────────────────
+#[tauri::command] fn v4_rollback_configure(enabled: bool, max_frames: usize, input_delay: usize) -> serde_json::Value { v4_gameplay::rollback_configure(enabled, max_frames, input_delay) }
+#[tauri::command] fn v4_rollback_status() -> serde_json::Value { v4_gameplay::rollback_status() }
+#[tauri::command] fn v4_ai_upscaler_status() -> serde_json::Value { v4_gameplay::ai_upscaler_status() }
+#[tauri::command] fn v4_ai_upscale_folder(folder: String, scale: u8) -> serde_json::Value {
+    match v4_gameplay::ai_upscale_folder(&folder, scale) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_enhancement_patches(game_name: String, sys: String) -> Vec<v4_gameplay::EnhancementPatch> { v4_gameplay::enhancement_patches_for(&game_name, &sys) }
+#[tauri::command] fn v4_multibox_spawn(rom_path: String, count: u8) -> serde_json::Value {
+    match v4_gameplay::multibox_spawn(&rom_path, count) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_link_cable_start(port: u16) -> serde_json::Value {
+    match v4_gameplay::link_cable_start(port) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_link_cable_stop() -> serde_json::Value { v4_gameplay::link_cable_stop() }
+#[tauri::command] fn v4_link_cable_status() -> serde_json::Value { v4_gameplay::link_cable_status() }
+#[tauri::command] fn v4_peripherals_get() -> v4_gameplay::PeripheralState { v4_gameplay::peripherals_get() }
+#[tauri::command] fn v4_peripherals_set(state: v4_gameplay::PeripheralState) -> v4_gameplay::PeripheralState { v4_gameplay::peripherals_set(state) }
+#[tauri::command] fn v4_quick_resume_list() -> Vec<v4_gameplay::QuickResumeEntry> { v4_gameplay::quick_resume_list() }
+#[tauri::command] fn v4_quick_resume_save(game_name: String, rom_path: String, sys: String, thumb_data_url: String) -> serde_json::Value {
+    match v4_gameplay::quick_resume_save(&game_name, &rom_path, &sys, &thumb_data_url) { Ok(e) => serde_json::json!({"ok": true, "entry": e}), Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_quick_resume_delete(slot: u8) -> Vec<v4_gameplay::QuickResumeEntry> { v4_gameplay::quick_resume_delete(slot) }
+
+#[tauri::command] fn v4_export_livesplit(profile: v4_speedrun::SplitProfile) -> serde_json::Value {
+    let xml = v4_speedrun::export_livesplit_lss(&profile);
+    if let Some(dest) = rfd::FileDialog::new().set_title("Export LiveSplit (.lss)").set_file_name("omnis_splits.lss").add_filter("LiveSplit", &["lss"]).save_file() {
+        match std::fs::write(&dest, &xml) {
+            Ok(_) => serde_json::json!({"ok": true, "path": dest.to_string_lossy()}),
+            Err(e) => serde_json::json!({"ok": false, "error": e.to_string()}),
+        }
+    } else {
+        serde_json::json!({"ok": true, "xml": xml, "cancelled": true})
+    }
+}
+#[tauri::command] fn v4_eval_autosplit(ram_offset: u32, expected_val: u8) -> serde_json::Value { v4_speedrun::evaluate_autosplit(ram_offset, expected_val) }
+#[tauri::command] fn v4_tas_save(project: v4_speedrun::TasProject) -> serde_json::Value {
+    match v4_speedrun::tas_save(&project) { Ok(p) => serde_json::json!({"ok": true, "path": p}), Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_tas_list() -> Vec<String> { v4_speedrun::tas_list() }
+#[tauri::command] fn v4_tas_load(filename: String) -> serde_json::Value {
+    match v4_speedrun::tas_load(&filename) { Ok(p) => serde_json::json!({"ok": true, "project": p}), Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_read_watches(watches: Vec<v4_speedrun::WatchSpec>) -> serde_json::Value { v4_speedrun::read_watches(&watches) }
+#[tauri::command] fn v4_pokemon_party(sys: String) -> serde_json::Value { v4_speedrun::live_pokemon_party(&sys) }
+#[tauri::command] fn v4_nuzlocke_load(game_name: String) -> v4_speedrun::NuzlockeRun { v4_speedrun::nuzlocke_load(&game_name) }
+#[tauri::command] fn v4_nuzlocke_save(run: v4_speedrun::NuzlockeRun) -> serde_json::Value {
+    match v4_speedrun::nuzlocke_save(&run) { Ok(r) => serde_json::json!({"ok": true, "run": r}), Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_daily_challenges() -> serde_json::Value { v4_speedrun::daily_challenges() }
+#[tauri::command] fn v4_rng_predict(seed: u32, steps: usize, profile: String) -> serde_json::Value { v4_speedrun::rng_predict_lcg(seed, steps, &profile) }
+
+#[tauri::command] fn v4_hltb_lookup(title: String, sys: String) -> v4_library::HltbEntry { v4_library::hltb_lookup(&title, &sys) }
+#[tauri::command] fn v4_history_timeline() -> serde_json::Value { v4_library::history_timeline() }
+#[tauri::command] fn v4_group_multidisc(folder: String) -> serde_json::Value {
+    match v4_library::group_multidisc_and_generate_m3u(&folder) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_romhack_catalog() -> serde_json::Value { v4_library::romhack_catalog() }
+#[tauri::command] fn v4_log_play_session(game_name: String, sys: String, minutes: u32) -> serde_json::Value { v4_library::log_play_session(&game_name, &sys, minutes) }
+#[tauri::command] fn v4_wrapped_and_heatmap() -> serde_json::Value { v4_library::wrapped_and_heatmap() }
+
+#[tauri::command] fn v4_lobby_announce(room: v4_social::LobbyRoom) -> serde_json::Value { v4_social::lobby_announce(room) }
+#[tauri::command] fn v4_lobby_list() -> Vec<v4_social::LobbyRoom> { v4_social::lobby_list() }
+#[tauri::command] fn v4_hotseat_pass(active_player: u8) -> serde_json::Value { v4_social::hotseat_pass(active_player) }
+#[tauri::command] fn v4_hotseat_status() -> u8 { v4_social::hotseat_status() }
+#[tauri::command] fn v4_watch_party_start(port: u16) -> serde_json::Value {
+    match v4_social::watch_party_start(port) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_watch_party_stop() -> serde_json::Value { v4_social::watch_party_stop() }
+#[tauri::command] fn v4_watch_party_push(jpg: Vec<u8>) -> Vec<String> { v4_social::watch_party_push_frame(jpg) }
+#[tauri::command] fn v4_community_layouts() -> serde_json::Value { v4_social::community_controller_layouts() }
+#[tauri::command] fn v4_tournament_create(title: String, game: String, players: Vec<String>) -> v4_social::Tournament { v4_social::tournament_create(&title, &game, players) }
+#[tauri::command] fn v4_tournament_report(match_id: usize, winner: String) -> serde_json::Value {
+    match v4_social::tournament_report_winner(match_id, &winner) { Ok(t) => serde_json::json!({"ok": true, "tournament": t}), Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+
+#[tauri::command] fn v4_hw_get() -> v4_hardware::HardwareInputConfig { v4_hardware::hardware_get_config() }
+#[tauri::command] fn v4_hw_set(cfg: v4_hardware::HardwareInputConfig) -> v4_hardware::HardwareInputConfig { v4_hardware::hardware_set_config(cfg) }
+#[tauri::command] fn v4_pad_battery(index: u32) -> serde_json::Value { v4_hardware::poll_controller_battery(index) }
+#[tauri::command] fn v4_rgb_push(r: u8, g: u8, b: u8) -> serde_json::Value { v4_hardware::rgb_sync_push_color(r, g, b) }
+#[tauri::command] fn v4_voice_parse(transcript: String) -> serde_json::Value { v4_hardware::parse_voice_command(&transcript) }
+
+#[tauri::command] fn v4_jukebox_scan(extra_dir: Option<String>) -> Vec<v4_audio::JukeboxTrack> { v4_audio::jukebox_scan(extra_dir.as_deref()) }
+#[tauri::command] fn v4_msu1_packs() -> serde_json::Value { v4_audio::msu1_list_packs() }
+#[tauri::command] fn v4_export_ringtone(name: String, samples: Vec<i16>, sample_rate: u32, crossfade_ms: u32) -> serde_json::Value {
+    match v4_audio::export_seamless_ringtone_wav(&name, &samples, sample_rate, crossfade_ms) { Ok(p) => serde_json::json!({"ok": true, "path": p}), Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+
+#[tauri::command] fn v4_hex_page(offset: u32, len: u32) -> serde_json::Value { v4_devtools::hex_read_page(offset, len) }
+#[tauri::command] fn v4_hex_snap() -> serde_json::Value { v4_devtools::hex_snapshot_capture() }
+#[tauri::command] fn v4_hex_diff() -> serde_json::Value { v4_devtools::hex_snapshot_diff() }
+#[tauri::command] fn v4_vram_tiles(offset: u32, count: usize) -> serde_json::Value { v4_devtools::vram_tile_preview(offset, count) }
+#[tauri::command] fn v4_archipelago_connect(server: String, port: u16, slot_name: String, password: String) -> serde_json::Value { v4_devtools::archipelago_connect(&server, port, &slot_name, &password) }
+#[tauri::command] fn v4_archipelago_status() -> v4_devtools::ArchipelagoConfig { v4_devtools::archipelago_status() }
+#[tauri::command] fn v4_disassemble(arch: String, offset: u32, len: usize) -> serde_json::Value { v4_devtools::live_disassemble(&arch, offset, len) }
+#[tauri::command] fn v4_inspect_save(path: String) -> serde_json::Value {
+    match v4_devtools::inspect_and_repair_save(&path) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_ghidra_start(port: u16) -> serde_json::Value {
+    match v4_devtools::ghidra_bridge_start(port) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_ghidra_stop() -> serde_json::Value { v4_devtools::ghidra_bridge_stop() }
+#[tauri::command] fn v4_verify_dat(rom_paths: Vec<String>) -> serde_json::Value {
+    let Some(dat) = rfd::FileDialog::new().set_title("Select No-Intro / Redump .dat XML").add_filter("DAT XML", &["dat", "xml"]).pick_file() else {
+        return serde_json::json!({"ok": false, "cancelled": true});
+    };
+    match v4_devtools::verify_roms_against_dat(&dat.to_string_lossy(), &rom_paths) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+
+#[tauri::command] fn v4_shell_assoc(enable: bool) -> serde_json::Value {
+    match v4_system::register_windows_shell_assoc(enable) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_watch_folders(folders: Vec<String>) -> serde_json::Value { v4_system::watch_folders_check_new(&folders) }
+#[tauri::command] fn v4_storage_optimize(folder: String) -> serde_json::Value {
+    match v4_system::storage_optimize_folder(&folder) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_power_status() -> serde_json::Value { v4_system::system_power_status() }
+#[tauri::command] fn v4_backup_capsule_export(passphrase: String) -> serde_json::Value {
+    let Some(dest) = rfd::FileDialog::new().set_title("Export Encrypted Omnis Capsule").set_file_name("omnis_full.omnis-backup").add_filter("Omnis Backup", &["omnis-backup"]).save_file() else {
+        return serde_json::json!({"ok": false, "cancelled": true});
+    };
+    match v4_system::backup_capsule_export(&dest.to_string_lossy(), &passphrase) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_backup_capsule_restore(passphrase: String) -> serde_json::Value {
+    let Some(src) = rfd::FileDialog::new().set_title("Restore Encrypted Omnis Capsule").add_filter("Omnis Backup", &["omnis-backup"]).pick_file() else {
+        return serde_json::json!({"ok": false, "cancelled": true});
+    };
+    match v4_system::backup_capsule_restore(&src.to_string_lossy(), &passphrase) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_continue_widget(items: Vec<v4_system::ContinueItem>) -> serde_json::Value {
+    match v4_system::write_continue_widget_manifest(&items) { Ok(p) => serde_json::json!({"ok": true, "path": p}), Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+
+#[tauri::command] fn v4_timelapse_add(game_name: String, data_url: String) -> serde_json::Value {
+    match v4_qol::timelapse_add_frame(&game_name, &data_url) { Ok(v) => v, Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_timelapse_list(game_name: String) -> Vec<String> { v4_qol::timelapse_list_frames(&game_name) }
+#[tauri::command] fn v4_quest_load(game_name: String) -> v4_qol::QuestPinboard { v4_qol::quest_load(&game_name) }
+#[tauri::command] fn v4_quest_save(board: v4_qol::QuestPinboard) -> serde_json::Value {
+    match v4_qol::quest_save(&board) { Ok(b) => serde_json::json!({"ok": true, "board": b}), Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_previously_on(game_name: String) -> serde_json::Value { v4_qol::previously_on_recap(&game_name) }
+#[tauri::command] fn v4_world_map_load(game_name: String) -> v4_qol::WorldMapBoard { v4_qol::world_map_load(&game_name) }
+#[tauri::command] fn v4_world_map_save(board: v4_qol::WorldMapBoard) -> serde_json::Value {
+    match v4_qol::world_map_save(&board) { Ok(b) => serde_json::json!({"ok": true, "board": b}), Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_safemode_get() -> v4_qol::SafeModeConfig { v4_qol::safemode_get() }
+#[tauri::command] fn v4_safemode_set(cfg: v4_qol::SafeModeConfig) -> serde_json::Value {
+    match v4_qol::safemode_set(&cfg) { Ok(c) => serde_json::json!({"ok": true, "config": c}), Err(e) => serde_json::json!({"ok": false, "error": e}) }
+}
+#[tauri::command] fn v4_safemode_verify(pin: String) -> bool { v4_qol::safemode_verify_pin(&pin) }
+#[tauri::command] fn v4_i18n_languages() -> serde_json::Value { v4_qol::i18n_languages() }
+#[tauri::command] fn v4_theme_packs() -> serde_json::Value { v4_qol::theme_packs_catalog() }
+#[tauri::command] fn v4_hardware_museum(sys: String) -> serde_json::Value { v4_qol::hardware_museum_info(&sys) }
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -2328,6 +2492,21 @@ fn main() {
             ram_scan_first, ram_scan_next, ram_scan_reset, ram_poke, ram_heatmap,
             gamepad_poll, gamepad_list,
             ra_login, ra_logout, ra_set_options, ra_load_game, ra_unload_game, ra_poll_state, ra_get_achievements, ra_tick_ext_ram,
+            v4_rollback_configure, v4_rollback_status, v4_ai_upscaler_status, v4_ai_upscale_folder, v4_enhancement_patches,
+            v4_multibox_spawn, v4_link_cable_start, v4_link_cable_stop, v4_link_cable_status, v4_peripherals_get, v4_peripherals_set,
+            v4_quick_resume_list, v4_quick_resume_save, v4_quick_resume_delete,
+            v4_export_livesplit, v4_eval_autosplit, v4_tas_save, v4_tas_list, v4_tas_load, v4_read_watches,
+            v4_pokemon_party, v4_nuzlocke_load, v4_nuzlocke_save, v4_daily_challenges, v4_rng_predict,
+            v4_hltb_lookup, v4_history_timeline, v4_group_multidisc, v4_romhack_catalog, v4_log_play_session, v4_wrapped_and_heatmap,
+            v4_lobby_announce, v4_lobby_list, v4_hotseat_pass, v4_hotseat_status, v4_watch_party_start, v4_watch_party_stop,
+            v4_watch_party_push, v4_community_layouts, v4_tournament_create, v4_tournament_report,
+            v4_hw_get, v4_hw_set, v4_pad_battery, v4_rgb_push, v4_voice_parse,
+            v4_jukebox_scan, v4_msu1_packs, v4_export_ringtone,
+            v4_hex_page, v4_hex_snap, v4_hex_diff, v4_vram_tiles, v4_archipelago_connect, v4_archipelago_status,
+            v4_disassemble, v4_inspect_save, v4_ghidra_start, v4_ghidra_stop, v4_verify_dat,
+            v4_shell_assoc, v4_watch_folders, v4_storage_optimize, v4_power_status, v4_backup_capsule_export, v4_backup_capsule_restore, v4_continue_widget,
+            v4_timelapse_add, v4_timelapse_list, v4_quest_load, v4_quest_save, v4_previously_on, v4_world_map_load, v4_world_map_save,
+            v4_safemode_get, v4_safemode_set, v4_safemode_verify, v4_i18n_languages, v4_theme_packs, v4_hardware_museum,
             pick_folder, scan_folder, quit, lookup
         ])
         .run(tauri::generate_context!())

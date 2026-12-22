@@ -21,7 +21,7 @@
 </p>
 
 <h3>
-  <a href="https://github.com/Recoi1/omnis/releases/latest">⬇ Download Omnis v3.0.0 for Windows (.exe / .msi)</a>
+  <a href="https://github.com/Recoi1/omnis/releases/latest">⬇ Download Omnis v4.0.0 ("The Omnis 100") for Windows (.exe / .msi)</a>
 </h3>
 
 </div>
@@ -36,7 +36,26 @@ Most retro setups force you to juggle RetroArch's maze of menus, 10 standalone e
 
 ---
 
-## Flagship Features (v3.0.0)
+## New in v4.0.0 — "The Omnis 100" Power Suite
+
+Omnis v4.0.0 adds **100 new power features** organized cleanly inside the **Omnis Hub** (zero top-bar clutter), plus upgraded hardware-accurate GameCube, Dreamcast, Xbox 360, and PSP-3000 controller artwork:
+
+| Pillar | Highlights |
+| :--- | :--- |
+| **1. Gameplay & Emulation Magic** | GGPO-style Rollback Netcode engine, EPX-2x / Real-ESRGAN Texture Upscaler, 16:9/21:9 Widescreen & 60/120 FPS Patch DB, AI RPG Voice-Acting TTS, Multibox Shiny Hunter, Virtual Link Cable IPC (`55440`), Virtual Peripherals (Boktai Solar / Tilt / Mic / Rumble), Daltonization filters & **Xbox-Style 6-Slot Quick Resume**. |
+| **2. Speedrunning, TAS & Competitive** | LiveSplit `.lss` Auto-Splitter & Timer HUD, Input Telemetry HUD, TAS Studio Piano-Roll Editor (`.omnis-tas`), Memory Watch RAM Dashboard, Live **Pokémon Gen 1–2 RAM Party HUD**, Automated Nuzlocke Companion, Daily/Weekly Challenges & RNG LCG Predictor. |
+| **3. Visuals & Display Tech** | HDR10 Phosphor Bloom, 120Hz OLED Black Frame Insertion (BFI), Node Shader Graph & xBRZ Upscaler, **Dual-Screen Multi-Monitor Pop-Out Window** (DS/3DS/Wii U), TATE 90° Rotation, VR Stereoscopic 3D SBS & Toggleable Console Boot Intros. |
+| **4. Library & Discovery** | Game Roulette Wheel, HowLongToBeat Estimator, Smart Collections, 1977–2026 History Timeline, **3D Virtual Game Shelf**, Multi-Disc `.m3u` Auto-Grouper, Legal ROM Hack Patch Catalog, Regional Stacker & Annual **Omnis Wrapped** Heatmap. |
+| **5. Social & Multiplayer** | LAN UDP Netplay Lobby Browser (`55441`), Pass-the-Controller Hotseat Online, **Synchronized Watch-Party Theater** (port `55442`, up to 8 friends + emoji reactions), Community Controller Layouts & Double-Elimination Tournament Brackets. |
+| **6. Controls & Hardware** | DualSense Adaptive Trigger Profiles (GameCube soft/click detent, recoil, bow), Gyro-to-Aim, Light-Gun Zapper mode, Wheel FFB, Fightstick SOCD Cleaner, Macro Recorder, Real Win32 XInput Wireless Battery Monitor, **OpenRGB / Chroma RGB Lighting Sync** & Offline Voice Commands. |
+| **7. Audio & Music Studio** | Standalone Chiptune/VGM Jukebox (`.spc`, `.nsf`, `.gbs`, `.vgm`, `.wav`), Sound-Channel Mixer, MSU-1 Orchestral Packs, Fast-Forward Pitch Lock, Binaural HRTF 3D, Rhythm Latency Calibrator, Live **CRT Oscilloscope HUD** & Seamless Looping Ringtone Exporter. |
+| **8. Developer & RE Suite** | Live Interactive Hex RAM Editor & Diff, **2bpp VRAM Tile/Sprite Sheet Viewer**, Lua/JS Hitbox Overlay, **Archipelago Multiworld Client**, Pure-Rust Multi-Arch CPU Disassembler (`SM83`, `6502`, `MIPS`), Save Struct Inspector, **Ghidra/Binary Ninja Live TCP Bridge (`55443`)** & No-Intro/Redump `.dat` Verifier. |
+| **9. System & Portability** | Per-User Windows Shell *"Play with Omnis"* Context Menu (zero admin), Live Background ROM Folder Watcher, Batch Storage Optimizer, Linux/macOS Cross-Platform Packaging Scripts, Real Win32 Battery Power Saver & **Encrypted `.omnis-backup` Capsule**. |
+| **10. QoL & Polish** | Gameplay Time-Lapse Recorder, Per-Game Quest Pinboard & Sketch Notes, Smart *"Previously On..."* RPG Recap, Interactive World Map Pinboard, Kids Safe Mode PIN Lock, **8-Language Localization** (EN/ES/JA/PT/FR/DE/KO/ZH), Frame-Time Profiler HUD, **Community Theme Packs** & 46-System Hardware Museum. |
+
+---
+
+## Flagship Core Platform Features (v3.0.0)
 
 ### Play, Visuals & Audio
 | Feature | What It Does |

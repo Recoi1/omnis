@@ -78,6 +78,17 @@
           '<div class="hub-group">STREAMING &amp; SOCIAL</div>' +
           '<button class="hub-nav-btn" data-v3-act="streamer">OBS &amp; Twitch Studio</button>' +
           '<button class="hub-nav-btn" data-v3-act="challenge">Load .omnis-challenge</button>' +
+          '<div class="hub-group">v4.0 POWER SUITE (100)</div>' +
+          '<button class="hub-nav-btn" data-v3-tab="v4_gameplay">1. Gameplay &amp; Quick Resume</button>' +
+          '<button class="hub-nav-btn" data-v3-tab="v4_speedrun">2. Speedrun, TAS &amp; Pokémon</button>' +
+          '<button class="hub-nav-btn" data-v3-tab="v4_visuals">3. HDR, BFI &amp; Dual-Screen</button>' +
+          '<button class="hub-nav-btn" data-v3-tab="v4_library">4. Roulette, Hacks &amp; Shelf</button>' +
+          '<button class="hub-nav-btn" data-v3-tab="v4_social">5. Lobbies, Theater &amp; Cup</button>' +
+          '<button class="hub-nav-btn" data-v3-tab="v4_hardware">6. Triggers, RGB &amp; Voice</button>' +
+          '<button class="hub-nav-btn" data-v3-tab="v4_audio">7. Chiptune Jukebox &amp; MSU-1</button>' +
+          '<button class="hub-nav-btn" data-v3-tab="v4_devtools">8. Hex, Disasm &amp; Ghidra</button>' +
+          '<button class="hub-nav-btn" data-v3-tab="v4_system">9. Shell, Battery &amp; Capsule</button>' +
+          '<button class="hub-nav-btn" data-v3-tab="v4_qol">10. Quests, Themes &amp; Museum</button>' +
         '</aside>' +
         '<section class="hub-main" id="v3-hub-body">Loading\u2026</section>' +
       '</div>'
@@ -91,6 +102,7 @@
       else if (tab === "recomps") renderRecompsTab(false);
       else if (tab === "migrate") renderMigrateTab();
       else if (tab === "cloud") renderCloudTab();
+      else if (tab.indexOf("v4_") === 0 && window.OmnisV4_100) window.OmnisV4_100.renderHubTab(tab, $("v3-hub-body"));
     }
 
     document.querySelectorAll("[data-v3-tab]").forEach(function (b) {

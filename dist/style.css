@@ -3434,3 +3434,48 @@ html, body {
   padding: 16px 20px;
   overflow-y: auto;
 }
+
+
+/* ── Omnis v4.0 ("The Omnis 100") HUDs, 3D Virtual Shelf & Boot Splash ── */
+.v4-hud-layer { position: fixed; inset: 0; pointer-events: none; z-index: 880; }
+.v4-hud-card {
+  position: fixed; pointer-events: auto; border-radius: 12px;
+  background: rgba(14, 7, 12, 0.90); border: 1px solid rgba(255, 50, 90, 0.48);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.72); backdrop-filter: blur(14px); overflow: hidden;
+}
+.v4-hud-head {
+  display: flex; align-items: center; justify-content: space-between; padding: 6px 10px;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.14em; color: #fda4af;
+  background: rgba(225, 29, 72, 0.16); border-bottom: 1px solid rgba(255, 50, 90, 0.24);
+}
+.v4-hud-x { background: none; border: 0; color: #fff; font-size: 15px; cursor: pointer; line-height: 1; }
+.v4-hud-body { padding: 10px; }
+.v4-inp-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+.v4-inp-grid span {
+  text-align: center; padding: 5px 0; border-radius: 6px; font-family: Consolas, monospace; font-size: 11px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); color: #cbd5e1;
+}
+.v4-inp-grid span.lit {
+  background: #e11d48; border-color: #fff; color: #fff; box-shadow: 0 0 12px rgba(255, 30, 66, 0.85);
+}
+.v4-3d-shelf {
+  display: flex; gap: 8px; padding: 24px 12px 16px; overflow-x: auto; perspective: 900px;
+  background: linear-gradient(180deg, #0b0509, #1b0c14); border-radius: 12px;
+}
+.v4-spine {
+  min-width: 48px; height: 220px; border-radius: 6px; padding: 10px 6px; cursor: pointer;
+  background: linear-gradient(180deg, #2b101b, #12070c); border: 1px solid rgba(255, 55, 95, 0.42);
+  display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+  writing-mode: vertical-rl; text-orientation: mixed; font-size: 12px; font-weight: 800; color: #fff;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.v4-spine:hover { transform: translateY(-14px) rotateY(-12deg) scale(1.06); box-shadow: 0 14px 28px rgba(225, 29, 72, 0.55); border-color: #ff2a55; }
+.v4-boot-splash {
+  position: fixed; inset: 0; z-index: 9999; background: radial-gradient(circle, #2a0814, #060306);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none;
+  animation: v4BootFade 0.95s ease forwards;
+}
+.v4-boot-logo { font-size: 64px; font-weight: 900; letter-spacing: 0.26em; color: #fff; text-shadow: 0 0 40px #e11d48; }
+.v4-boot-sub { font-family: Consolas, monospace; font-size: 13px; letter-spacing: 0.28em; color: #fda4af; margin-top: 10px; }
+@keyframes v4BootFade { 0% { opacity: 0; } 20% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+.v4-sbs-3d { transform: scaleX(0.5); box-shadow: 50% 0 0 rgba(255, 42, 85, 0.25); }

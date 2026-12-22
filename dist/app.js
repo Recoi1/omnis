@@ -1558,6 +1558,7 @@
       if (window.OmnisRA) window.OmnisRA.onGameStart(g, useNativeLibretro || !!(spec && spec.native));
       if (window.OmnisV2) window.OmnisV2.onGameStart(g);
       if (window.OmnisV6) window.OmnisV6.onGameStart(g);
+      if (window.OmnisV4_100) window.OmnisV4_100.onGameStart(g);
     } else {
       const errMsg = (drv.getLastError && drv.getLastError()) || ("failed to boot " + sysCode(g.sys) + " ROM");
       backToLibrary();
@@ -1575,6 +1576,7 @@
     if (window.OmnisV3) window.OmnisV3.onGameStop();
     if (window.OmnisV4) window.OmnisV4.onGameStop();
     if (window.OmnisV6) window.OmnisV6.onGameStop();
+    if (window.OmnisV4_100) window.OmnisV4_100.onGameStop();
     if (window.OmnisGameplay) window.OmnisGameplay.onGameStop();
     if (window.OmnisShaders) window.OmnisShaders.apply("none");
     flushPlaytime();
@@ -2165,7 +2167,7 @@
               '<div class="hk-grid">' + hkRows + '</div>' +
             '</div>' +
             '<div class="data-card" style="grid-column:1/-1;">' +
-              '<div class="data-card-title">Omnis Software Updates (v3.0.0)</div>' +
+              '<div class="data-card-title">Omnis Software Updates (v4.0.0)</div>' +
               '<div class="data-card-sub" id="data-update-status">Check GitHub Releases and one-click download &amp; install new builds directly inside Omnis.</div>' +
               '<div class="cm-prog-wrap" id="upd-prog" hidden><div class="cm-prog-bar"><div class="cm-prog-fill" id="upd-fill"></div></div><div class="cm-prog-txt" id="upd-txt"></div></div>' +
               '<div class="data-card-btns">' +
@@ -3367,6 +3369,19 @@
         if (editingGame && editingGame.path === g.path) populateSettingsForm();
         if (activeGame && activeGame.path === g.path) applyActiveGameSettings();
       },
+    });
+  }
+  if (window.OmnisV4_100) {
+    window.OmnisV4_100.init({
+      getGames: () => games,
+      getActiveGame: () => activeGame,
+      isPlaying: () => playing,
+      displayTitleFor: displayTitleFor,
+      coverUrlFor: coverUrlFor,
+      openGame: openGame,
+      openModal: openModal,
+      closeModal: closeModal,
+      showToast: showToast,
     });
   }
   scanAll();
