@@ -2297,3 +2297,216 @@ html, body {
 .pill.pill-tag.active {
   color: #ffffff;
 }
+
+/* ---------- Omnis v2.0 Signature Features ---------- */
+.hdr-chaos {
+  border-color: rgba(224, 12, 26, 0.5) !important;
+  color: #ffd0d6 !important;
+}
+.hdr-chaos:hover {
+  background: var(--accent-soft) !important;
+  color: #ffffff !important;
+}
+.badge-mut {
+  font-family: "Consolas", "Cascadia Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: rgba(224, 12, 26, 0.28);
+  border: 1px solid var(--accent-bright);
+  color: #ffdfe3;
+}
+.ironman-badge {
+  font-family: "Consolas", "Cascadia Mono", monospace;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: rgba(224, 12, 26, 0.25);
+  border: 1px solid var(--accent-bright);
+  color: #ff8e99;
+}
+
+.chaos-bar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, 86vw);
+  z-index: 38;
+  padding: 7px 12px;
+  background: rgba(15, 5, 8, 0.92);
+  border: 1px solid var(--border-accent);
+  border-radius: 5px;
+  box-shadow: 0 8px 28px rgba(224, 12, 26, 0.35);
+}
+.chaos-bar[hidden] { display: none; }
+.chaos-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: "Consolas", "Cascadia Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+  margin-bottom: 5px;
+}
+.chaos-track {
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.chaos-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), #ff5c72);
+  transition: width 0.35s linear;
+}
+
+.speedrun-hud {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: 240px;
+  z-index: 36;
+  padding: 10px 12px;
+  background: rgba(12, 4, 7, 0.9);
+  border: 1px solid var(--border-accent);
+  border-top: 2px solid var(--accent-bright);
+  border-radius: 5px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+}
+.speedrun-hud[hidden] { display: none; }
+.sr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: "Consolas", "Cascadia Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--accent-bright);
+}
+.sr-clock {
+  font-family: "Consolas", "Cascadia Mono", monospace;
+  font-size: 26px;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: right;
+  margin: 4px 0 8px;
+  letter-spacing: 0.04em;
+}
+.sr-splits-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 180px;
+  overflow-y: auto;
+  margin-bottom: 8px;
+}
+.sr-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 3px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  background: rgba(255, 255, 255, 0.03);
+}
+.sr-row.sr-active {
+  background: var(--accent-soft);
+  color: #ffffff;
+  font-weight: 700;
+}
+.sr-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-time { font-family: "Consolas", "Cascadia Mono", monospace; font-size: 11px; }
+.sr-ahead { color: #7ef2a9; font-family: "Consolas", monospace; font-size: 10.5px; font-weight: 700; }
+.sr-behind { color: #ff6b7c; font-family: "Consolas", monospace; font-size: 10.5px; font-weight: 700; }
+.sr-gold { color: #f6c453; font-family: "Consolas", monospace; font-size: 10.5px; font-weight: 700; }
+.sr-meta {
+  font-family: "Consolas", "Cascadia Mono", monospace;
+  font-size: 10px;
+  color: var(--ink-dim);
+  margin-bottom: 8px;
+  text-align: right;
+}
+.sr-btns { display: flex; gap: 6px; }
+
+.lab-drawer { width: 410px; }
+.lab-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  overflow: hidden;
+}
+.lab-pane[hidden] { display: none; }
+.ram-controls, .ram-next-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.ram-matches {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ram-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: "Consolas", "Cascadia Mono", monospace;
+  font-size: 11px;
+}
+.ram-addr { color: var(--accent-bright); font-weight: 700; width: 72px; flex-shrink: 0; }
+.ram-val { color: var(--ink); flex: 1; }
+.ram-poke-in {
+  width: 54px;
+  padding: 3px 5px;
+  background: var(--bg-deep);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--ink);
+  font-family: "Consolas", monospace;
+  font-size: 11px;
+}
+.ram-heat-canvas {
+  width: 100%;
+  aspect-ratio: 1;
+  image-rendering: pixelated;
+  border: 1px solid var(--border-accent);
+  border-radius: 4px;
+  background: #0a0305;
+  cursor: crosshair;
+}
+.ram-heat-info {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: "Consolas", "Cascadia Mono", monospace;
+  font-size: 11.5px;
+  color: var(--ink);
+}
+
+.mut-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+#emu-screen.mut-mirror { transform: scaleX(-1); }
+.crt-inner.mut-vis-nightmare canvas { filter: grayscale(1) contrast(1.45) sepia(1) hue-rotate(-52deg) saturate(5); }
+.crt-inner.mut-vis-noir canvas { filter: grayscale(1) contrast(1.3); }
+.crt-inner.mut-vis-acid canvas { filter: invert(1) hue-rotate(180deg) saturate(1.6); }

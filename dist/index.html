@@ -25,6 +25,7 @@
     <button class="hdr-btn" data-act="folders" id="btn-hdr-folders" title="Manage watched ROM folders">Folders</button>
     <button class="hdr-btn" data-act="systems" title="View built-in systems &amp; Core Downloader">Cores</button>
     <button class="hdr-btn" data-act="netplay" id="btn-hdr-netplay" title="Host or join LAN / Direct-IP Netplay">Netplay</button>
+    <button class="hdr-btn hdr-chaos" data-act="chaos" title="Multi-Game Chaos Shuffler (WarioWare Roulette)">&#127922; Chaos</button>
   </nav>
 
   <div class="menu-right">
@@ -84,6 +85,7 @@
     <div class="play-bar-left">
       <button id="back" class="btn-ghost btn-sm">&#8249; Library</button>
       <span class="badge-builtin" id="play-sys-badge">GB</span>
+      <span class="badge-mut" id="play-mut-badge" hidden>MIRROR</span>
       <span class="play-title" id="play-title">Game</span>
     </div>
     <div class="play-bar-right">
@@ -102,6 +104,9 @@
       <button id="btn-rewind" class="btn-ghost btn-sm" title="Rewind (Backspace or Select+Left)">&#8634;</button>
       <button id="btn-shot" class="btn-ghost btn-sm" title="Screenshot (F12)">&#128247;</button>
       <button id="btn-rec" class="btn-ghost btn-sm" title="Record Gameplay Clip (.webm, F10)">&#9679; Rec</button>
+      <button id="btn-replay-save" class="btn-ghost btn-sm" title="30s Instant Replay Buffer (Alt+F10)">30s</button>
+      <button id="btn-sr-hud" class="btn-ghost btn-sm" title="Speedrun Split Timer">&#9201;</button>
+      <button id="btn-lab-drawer" class="btn-ghost btn-sm" title="Live RAM Scanner &amp; Memory Heatmap">&#128269; Lab</button>
       <button id="btn-fps-hud" class="btn-ghost btn-sm" title="Toggle FPS HUD (F9)">FPS</button>
       <button id="btn-play-pause" class="btn-primary btn-sm">Pause</button>
       <button id="btn-reset" class="btn-ghost btn-sm">Reset</button>
@@ -114,7 +119,30 @@
   </div>
 
   <div class="play-viewport" id="play-viewport">
+    <div id="chaos-bar" class="chaos-bar" hidden>
+      <div class="chaos-bar-top">
+        <span id="chaos-txt">CHAOS SHUFFLER</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn-ghost btn-sm" id="chaos-skip" style="padding:2px 8px;font-size:10.5px;">Skip Now</button>
+          <button class="btn-ghost btn-sm" id="chaos-stop" style="padding:2px 8px;font-size:10.5px;">Stop</button>
+        </div>
+      </div>
+      <div class="chaos-track"><div id="chaos-fill" class="chaos-fill"></div></div>
+    </div>
     <div id="fps-hud" class="fps-hud" hidden>60 FPS</div>
+    <aside id="speedrun-hud" class="speedrun-hud" hidden>
+      <div class="sr-head">
+        <span>SPEEDRUN SPLITS</span>
+        <button class="btn-link" id="sr-btn-edit" style="font-size:10px;">Edit</button>
+      </div>
+      <div id="sr-clock" class="sr-clock">00:00.00</div>
+      <div id="sr-splits-list" class="sr-splits-list"></div>
+      <div id="sr-meta" class="sr-meta">PB: &#8212;</div>
+      <div class="sr-btns">
+        <button class="btn-primary btn-sm" id="sr-btn-split" style="flex:1;">Split</button>
+        <button class="btn-ghost btn-sm" id="sr-btn-reset">Reset</button>
+      </div>
+    </aside>
     <div class="crt-bezel" id="crt-bezel">
       <div class="crt-inner" id="crt-inner">
         <canvas id="emu-screen"></canvas>
@@ -143,6 +171,39 @@
         <div class="pause-hint">Press Esc or Guide to resume &middot; Select+R1/L1 for instant Save/Load</div>
       </div>
     </div>
+
+    <!-- In-Game RE & Cheat Lab Slide-Over Drawer (RAM Scanner + Memory Matrix) -->
+    <aside class="ra-drawer lab-drawer" id="lab-drawer" hidden>
+      <div class="ra-drawer-bar">
+        <span>RE &amp; CHEAT LAB</span>
+        <button class="modal-close" id="lab-drawer-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="ra-drawer-filters">
+        <button class="ra-filter-btn active" data-lab-tab="scan">RAM Scanner</button>
+        <button class="ra-filter-btn" data-lab-tab="heat">Memory Matrix</button>
+      </div>
+      <div id="lab-pane-scan" class="lab-pane">
+        <div class="ram-controls">
+          <input type="text" id="ram-val-in" class="s-input" placeholder="Byte (0-255 or 0xFF)" style="flex:1;">
+          <button class="btn-primary btn-sm" id="ram-btn-first">First Scan</button>
+          <button class="btn-ghost btn-sm" id="ram-btn-unk" title="Snapshot all bytes for unknown-value scan">Unknown</button>
+        </div>
+        <div class="ram-next-row">
+          <button class="btn-ghost btn-sm" id="ram-btn-next-eq">= Exact</button>
+          <button class="btn-ghost btn-sm" id="ram-btn-next-chg">&#8800; Changed</button>
+          <button class="btn-ghost btn-sm" id="ram-btn-next-inc">&#8593; Inc</button>
+          <button class="btn-ghost btn-sm" id="ram-btn-next-dec">&#8595; Dec</button>
+          <button class="btn-ghost btn-sm" id="ram-btn-reset">Reset</button>
+        </div>
+        <div id="ram-scan-stat" class="s-help" style="margin:6px 0;">Enter a value (e.g. lives/HP) and click First Scan.</div>
+        <div id="ram-matches" class="ram-matches"></div>
+      </div>
+      <div id="lab-pane-heat" class="lab-pane" hidden>
+        <div class="s-help" style="margin-bottom:8px;">Real-time 64&#215;64 Crimson memory heatmap — changing RAM bytes flash bright red-white!</div>
+        <canvas id="ram-heat-canvas" width="64" height="64" class="ram-heat-canvas"></canvas>
+        <div id="ram-heat-info" class="ram-heat-info">Click any flashing crimson cell to inspect &amp; poke its live address.</div>
+      </div>
+    </aside>
 
     <!-- In-Game RetroAchievements Slide-Over Drawer -->
     <aside class="ra-drawer" id="ra-drawer" hidden>
@@ -327,6 +388,23 @@
               <div class="s-help">Automatically save state on exit and resume right where you left off.</div>
             </div>
             <input type="checkbox" id="set-autosave" class="ra-check">
+          </div>
+          <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:10px;">
+            <div class="s-label">Challenge Mutators (Remix Modes)</div>
+            <div class="mut-grid">
+              <label class="turbo-chk"><input type="checkbox" id="set-mut-mirror" class="ra-check"> Mirror World (Flip Screen + L/R)</label>
+              <label class="turbo-chk"><input type="checkbox" id="set-mut-escalate" class="ra-check"> Speed Escalation (1.0x &#8594; 1.65x)</label>
+              <label class="turbo-chk"><input type="checkbox" id="set-mut-ironman" class="ra-check"> Ironman Lock (No States / Rewind / Cheats)</label>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div class="s-help">Visual Remix Filter</div>
+              <select id="set-mut-visual" class="s-select" style="min-width:170px;">
+                <option value="none">None (Original)</option>
+                <option value="nightmare">Nightmare Crimson</option>
+                <option value="noir">Noir Monochrome</option>
+                <option value="acid">Acid Invert</option>
+              </select>
+            </div>
           </div>
           <div class="setting-row" id="row-bios-path" hidden style="flex-direction:column;align-items:stretch;gap:8px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
@@ -569,6 +647,7 @@
 <script src="js/omnis-ctrl-map.js"></script>
 <script src="js/omnis-native.js"></script>
 <script src="js/omnis-ra.js"></script>
+<script src="js/omnis-v2.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

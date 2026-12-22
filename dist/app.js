@@ -125,6 +125,10 @@
       dsLayout: "stacked",
       runAhead: 0,
       autoSave: sys !== "gc",
+      mutMirror: false,
+      mutEscalate: false,
+      mutIronman: false,
+      mutVisual: "none",
       turboA: false,
       turboB: false,
       turboHz: 0,
@@ -326,6 +330,10 @@
 
   async function doRewind() {
     if (!activeGame) return;
+    if (getGameCfg(activeGame.path, activeGame.sys).mutIronman) {
+      showToast("Ironman Mode active \u2014 Rewind is locked!");
+      return;
+    }
     const drv = activeDriver();
     if (!drv || !drv.rewind) {
       showToast("Rewind unavailable for this core");
@@ -413,7 +421,7 @@
     const drv = activeDriver();
     if (!drv || !drv.applyCheats) return;
     const cfg = getGameCfg(activeGame.path, activeGame.sys);
-    const list = (cfg.cheats || []).map((c) => ({ enabled: !!c.enabled, code: String(c.code || "") }));
+    const list = cfg.mutIronman ? [] : (cfg.cheats || []).map((c) => ({ enabled: !!c.enabled, code: String(c.code || "") }));
     try { await drv.applyCheats(list); } catch (e) {}
   }
 
@@ -771,6 +779,10 @@
 
   async function saveStateSlot(slot) {
     if (!activeGame) return;
+    if (getGameCfg(activeGame.path, activeGame.sys).mutIronman) {
+      showToast("Ironman Mode active \u2014 Save States are locked!");
+      return;
+    }
     const drv = activeDriver();
     if (!drv) return;
     const s = Number(slot) || activeSaveSlot || 1;
@@ -805,6 +817,10 @@
 
   async function loadStateSlot(slot) {
     if (!activeGame) return;
+    if (getGameCfg(activeGame.path, activeGame.sys).mutIronman) {
+      showToast("Ironman Mode active \u2014 Save States are locked!");
+      return;
+    }
     const drv = activeDriver();
     if (!drv) return;
     const s = Number(slot) || activeSaveSlot || 1;
@@ -1023,6 +1039,7 @@
     }
     $("btn-ff").classList.toggle("active-toggle", ffToggled || cfg.speed > 1);
     $("play-title").textContent = displayTitleFor(activeGame);
+    if (window.OmnisV2) window.OmnisV2.applyMutators(activeGame, cfg, drv);
     layoutPlayViewport();
   }
 
@@ -1236,6 +1253,7 @@
         '<div class="game-body">' +
           '<div class="game-head">' +
             '<div class="game-name">' + esc(displayTitle) + '</div>' +
+            (cfg.mutIronman ? '<span class="ironman-badge">IRON</span>' : '') +
             (reg ? '<span class="region-badge">' + esc(reg) + '</span>' : '') +
             '<span class="game-sys builtin">' + sysCode(g.sys) + '</span>' +
           '</div>' +
@@ -1343,7 +1361,7 @@
     await enrichAll(true);
   }
 
-  async function openGame(g) {
+  async function openGame(g, opts) {
     let resolved = { mode: isBuiltIn(g.sys) ? "bundled" : "unsupported" };
     if (TAURI) {
       try {
@@ -1352,11 +1370,11 @@
     }
 
     if (resolved.mode === "bundled") {
-      await playBuiltIn(g, null);
+      await playBuiltIn(g, null, opts);
       return;
     }
     if (resolved.mode === "libretro") {
-      await playBuiltIn(g, resolved);
+      await playBuiltIn(g, resolved, opts);
       return;
     }
     if (resolved.mode === "standalone") {
@@ -1433,7 +1451,7 @@
     $("btn-play-pause").textContent = playing ? "Pause" : "Resume";
   }
 
-  async function playBuiltIn(g, lrMeta) {
+  async function playBuiltIn(g, lrMeta, opts) {
     stopAllDrivers();
     const spec = coreSpec(g.sys);
     const useNativeLibretro = !!(lrMeta && lrMeta.mode === "libretro");
@@ -1501,7 +1519,7 @@
     if (ok) {
       applyActiveGameSettings();
       const autoCfg = getGameCfg(g.path, g.sys);
-      if (autoCfg.autoSave && drv.loadState && TAURI) {
+      if (!(opts && opts.skipAutoResume) && autoCfg.autoSave && !autoCfg.mutIronman && drv.loadState && TAURI) {
         try {
           const ar = await drv.loadState(g.path, 0);
           if (ar && ar.ok) showToast("Resumed where you left off");
@@ -1532,6 +1550,7 @@
       updateDiscordPresence(g);
       setStatus(sysCode(g.sys), "playing (" + coreLabel + "): " + displayTitleFor(g));
       if (window.OmnisRA) window.OmnisRA.onGameStart(g, useNativeLibretro || !!(spec && spec.native));
+      if (window.OmnisV2) window.OmnisV2.onGameStart(g);
     } else {
       const errMsg = (drv.getLastError && drv.getLastError()) || ("failed to boot " + sysCode(g.sys) + " ROM");
       backToLibrary();
@@ -1545,13 +1564,14 @@
   async function backToLibrary() {
     stopClipRecording();
     updateDiscordPresence(null);
+    if (window.OmnisV2) window.OmnisV2.onGameStop();
     flushPlaytime();
     playSessionStartMs = 0;
     closePauseOverlay(false);
     if (activeGame && TAURI) {
       const cfg = getGameCfg(activeGame.path, activeGame.sys);
       const drv = activeDriver();
-      if (cfg.autoSave && drv && drv.saveState) {
+      if (cfg.autoSave && !cfg.mutIronman && drv && drv.saveState) {
         try { await drv.saveState(activeGame.path, 0); } catch (e) {}
       }
     }
@@ -1622,6 +1642,10 @@
     if ($("set-runahead")) $("set-runahead").value = String(cfg.runAhead || 0);
     if ($("set-custom-textures")) $("set-custom-textures").checked = !!cfg.customTextures;
     if ($("set-autosave")) $("set-autosave").checked = cfg.autoSave !== false;
+    if ($("set-mut-mirror")) $("set-mut-mirror").checked = !!cfg.mutMirror;
+    if ($("set-mut-escalate")) $("set-mut-escalate").checked = !!cfg.mutEscalate;
+    if ($("set-mut-ironman")) $("set-mut-ironman").checked = !!cfg.mutIronman;
+    if ($("set-mut-visual")) $("set-mut-visual").value = cfg.mutVisual || "none";
     $("set-scanlines").value = String(cfg.scanlines);
     $("scanline-readout").textContent = cfg.scanlines + "%";
     $("set-volume").value = String(cfg.volume);
@@ -2120,7 +2144,7 @@
               '<div class="hk-grid">' + hkRows + '</div>' +
             '</div>' +
             '<div class="data-card" style="grid-column:1/-1;">' +
-              '<div class="data-card-title">Omnis Software Updates (v1.6.0)</div>' +
+              '<div class="data-card-title">Omnis Software Updates (v2.0.0)</div>' +
               '<div class="data-card-sub" id="data-update-status">Check GitHub Releases and one-click download &amp; install new builds directly inside Omnis.</div>' +
               '<div class="cm-prog-wrap" id="upd-prog" hidden><div class="cm-prog-bar"><div class="cm-prog-fill" id="upd-fill"></div></div><div class="cm-prog-txt" id="upd-txt"></div></div>' +
               '<div class="data-card-btns">' +
@@ -2497,6 +2521,7 @@
         case "folders": showFoldersModal(); break;
         case "systems": await showSystemsModal(); break;
         case "netplay": await showNetplayModal(); break;
+        case "chaos": if (window.OmnisV2) window.OmnisV2.openShufflerModal(); break;
         case "ra-account":
           if (window.OmnisRA) {
             if (activeGame && window.OmnisRA.isLoggedIn()) window.OmnisRA.toggleDrawer();
@@ -2532,6 +2557,10 @@
     });
   }
   if ($("set-autosave")) $("set-autosave").addEventListener("change", (e) => onEditGameSetting({ autoSave: !!e.target.checked }));
+  if ($("set-mut-mirror")) $("set-mut-mirror").addEventListener("change", (e) => onEditGameSetting({ mutMirror: !!e.target.checked }));
+  if ($("set-mut-escalate")) $("set-mut-escalate").addEventListener("change", (e) => onEditGameSetting({ mutEscalate: !!e.target.checked }));
+  if ($("set-mut-ironman")) $("set-mut-ironman").addEventListener("change", (e) => { onEditGameSetting({ mutIronman: !!e.target.checked }); renderGames(); });
+  if ($("set-mut-visual")) $("set-mut-visual").addEventListener("change", (e) => onEditGameSetting({ mutVisual: e.target.value || "none" }));
   $("set-scanlines").addEventListener("input", (e) => onEditGameSetting({ scanlines: Number(e.target.value) }));
   $("set-volume").addEventListener("input", (e) => onEditGameSetting({ volume: Number(e.target.value) }));
   if ($("set-audio-latency")) {
@@ -2797,7 +2826,13 @@
   });
   $("btn-reset").addEventListener("click", async () => {
     const drv = activeDriver();
-    if (drv && activeGame) { await drv.reset(); playing = true; updatePlayPauseBtn(); setStatus(null, "reset"); }
+    if (drv && activeGame) {
+      await drv.reset();
+      playing = true;
+      updatePlayPauseBtn();
+      if (window.OmnisV2) window.OmnisV2.onGameReset();
+      setStatus(null, "reset");
+    }
   });
   $("btn-ff").addEventListener("click", () => { if (activeGame) { ffToggled = !ffToggled; applyActiveGameSettings(); } });
 
@@ -2867,6 +2902,7 @@
       }
       if (matchHk(globalHotkeys.loadState)) { e.preventDefault(); loadStateSlot(activeSaveSlot); return; }
       if (matchHk(globalHotkeys.fpsHud)) { e.preventDefault(); toggleFpsHud(); return; }
+      if (e.altKey && e.key === "F10" && window.OmnisV2) { e.preventDefault(); window.OmnisV2.saveInstantReplay(); return; }
       if (matchHk(globalHotkeys.recordClip)) { e.preventDefault(); toggleClipRecording(); return; }
       if (matchHk(globalHotkeys.screenshot)) { e.preventDefault(); takeScreenshot(); return; }
       if (matchHk(globalHotkeys.rewind) && $("settings-modal").hidden && !pauseOverlayOpen) {
@@ -2951,6 +2987,28 @@
   });
 
   /* ---------- Init ---------- */
+  if (window.OmnisV2) {
+    window.OmnisV2.init({
+      getGames: () => games,
+      getActiveGame: () => activeGame,
+      getActiveDriver: () => activeDriver(),
+      isPlaying: () => playing,
+      isBuiltIn: isBuiltIn,
+      getGameCfg: getGameCfg,
+      displayTitleFor: displayTitleFor,
+      openGame: openGame,
+      openModal: openModal,
+      closeModal: closeModal,
+      showToast: showToast,
+      addGameCheat: (name, code) => {
+        if (!activeGame) return;
+        const cur = getGameCfg(activeGame.path, activeGame.sys);
+        const next = (cur.cheats || []).concat([{ name, code, enabled: true }]);
+        updateGameCfg(activeGame.path, activeGame.sys, { cheats: next });
+        applyActiveCheats();
+      },
+    });
+  }
   scanAll();
   updateDiscordPresence(null);
   if (TAURI) {

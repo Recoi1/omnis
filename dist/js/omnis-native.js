@@ -247,6 +247,7 @@
     turboB: false,
     turboHz: 0,
     turboTick: 0,
+    mirrorControls: false,
     dsLayout: "stacked",
     dsSrcCanvas: null,
     dsSrcCtx: null,
@@ -328,6 +329,22 @@
     if (S.sys === "gc" || S.sys === "dc" || S.sys === "x360") {
       if (lt === 0 && (S.kbKeys.l || S.kbKeys.l2)) lt = 32767;
       if (rt === 0 && (S.kbKeys.r || S.kbKeys.r2)) rt = 32767;
+    }
+    if (S.mirrorControls) {
+      var swapBits = function (m, b1, b2) {
+        var v1 = (m >> b1) & 1, v2 = (m >> b2) & 1;
+        m &= ~((1 << b1) | (1 << b2));
+        if (v1) m |= (1 << b2);
+        if (v2) m |= (1 << b1);
+        return m;
+      };
+      mask = swapBits(mask, BIT.left, BIT.right);
+      mask = swapBits(mask, BIT.l, BIT.r);
+      mask = swapBits(mask, BIT.l2, BIT.r2);
+      mask = swapBits(mask, BIT.cLeft, BIT.cRight);
+      lx = -lx;
+      rx = -rx;
+      var tmpT = lt; lt = rt; rt = tmpT;
     }
     return {
       buttons: mask >>> 0,
@@ -561,6 +578,22 @@
 
   function makeDriver(sysId, w, h) {
     var defBinds = BIND_PROFILES[sysId] || BIND_PROFILES.nds;
+    if (S.mirrorControls) {
+      var swapBits = function (m, b1, b2) {
+        var v1 = (m >> b1) & 1, v2 = (m >> b2) & 1;
+        m &= ~((1 << b1) | (1 << b2));
+        if (v1) m |= (1 << b2);
+        if (v2) m |= (1 << b1);
+        return m;
+      };
+      mask = swapBits(mask, BIT.left, BIT.right);
+      mask = swapBits(mask, BIT.l, BIT.r);
+      mask = swapBits(mask, BIT.l2, BIT.r2);
+      mask = swapBits(mask, BIT.cLeft, BIT.cRight);
+      lx = -lx;
+      rx = -rx;
+      var tmpT = lt; lt = rt; rt = tmpT;
+    }
     return {
       DEFAULT_BINDS: defBinds,
       getLastError: function () { return S.lastError; },
@@ -677,6 +710,9 @@
         S.turboA = !!(opts && opts.a);
         S.turboB = !!(opts && opts.b);
         S.turboHz = (opts && Number(opts.hz)) ? Number(opts.hz) : 0;
+      },
+      setMirrorControls: function (on) {
+        S.mirrorControls = !!on;
       },
       setDsLayout: function (mode) {
         S.dsLayout = mode || "stacked";

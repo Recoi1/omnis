@@ -28,6 +28,10 @@ type FnSetRunAhead = unsafe extern "C" fn(c_int);
 type FnSetNetP2 = unsafe extern "C" fn(c_int, u32, i16, i16, i16, i16);
 type FnStateSaveBuf = unsafe extern "C" fn(*mut u8, u32, *mut u32) -> c_int;
 type FnStateLoadBuf = unsafe extern "C" fn(*const u8, u32) -> c_int;
+type FnRamSize = unsafe extern "C" fn() -> u32;
+type FnRamBase = unsafe extern "C" fn() -> u32;
+type FnRamRead = unsafe extern "C" fn(u32, *mut u8, u32) -> u32;
+type FnRamWrite = unsafe extern "C" fn(u32, u8) -> c_int;
 type FnSaveState = unsafe extern "C" fn(*const c_char) -> c_int;
 type FnLoadState = unsafe extern "C" fn(*const c_char) -> c_int;
 type FnDiscCount = unsafe extern "C" fn() -> c_int;
@@ -139,6 +143,10 @@ struct NativeApi {
     set_net_p2: Option<FnSetNetP2>,
     state_save_buf: Option<FnStateSaveBuf>,
     state_load_buf: Option<FnStateLoadBuf>,
+    ram_size: Option<FnRamSize>,
+    ram_base: Option<FnRamBase>,
+    ram_read: Option<FnRamRead>,
+    ram_write: Option<FnRamWrite>,
     save_state: Option<FnSaveState>,
     load_state: Option<FnLoadState>,
     disc_count: Option<FnDiscCount>,
@@ -201,6 +209,10 @@ fn open_api() -> Result<NativeApi, String> {
             set_net_p2: load_sym(hmod, b"omnis_set_net_p2\0").ok(),
             state_save_buf: load_sym(hmod, b"omnis_state_save_buf\0").ok(),
             state_load_buf: load_sym(hmod, b"omnis_state_load_buf\0").ok(),
+            ram_size: load_sym(hmod, b"omnis_ram_size\0").ok(),
+            ram_base: load_sym(hmod, b"omnis_ram_base\0").ok(),
+            ram_read: load_sym(hmod, b"omnis_ram_read\0").ok(),
+            ram_write: load_sym(hmod, b"omnis_ram_write\0").ok(),
             save_state: load_sym(hmod, b"omnis_save_state\0").ok(),
             load_state: load_sym(hmod, b"omnis_load_state\0").ok(),
             disc_count: load_sym(hmod, b"omnis_disc_count\0").ok(),
@@ -282,6 +294,14 @@ enum Cmd {
     },
     SetRunAhead {
         frames: i32,
+        reply: mpsc::Sender<Result<(), String>>,
+    },
+    RamDump {
+        reply: mpsc::Sender<Result<(u32, Vec<u8>), String>>,
+    },
+    RamWrite {
+        offset: u32,
+        val: u8,
         reply: mpsc::Sender<Result<(), String>>,
     },
     Step {
@@ -674,6 +694,40 @@ fn worker_tx() -> &'static mpsc::Sender<Cmd> {
                             });
                             let _ = reply.send(res);
                         }
+                        Cmd::RamDump { reply } => {
+                            if let Some(ref vb) = vb_core {
+                                let _ = reply.send(Ok((0, vb.wram().to_vec())));
+                                continue;
+                            }
+                            let res = ensure(&mut api).and_then(|a| {
+                                let (Some(fsz), Some(frd)) = (a.ram_size, a.ram_read) else {
+                                    return Err("RAM scanner unavailable in native DLL".into());
+                                };
+                                let sz = unsafe { fsz() } as usize;
+                                if sz == 0 {
+                                    return Err("Active core has no scannable RAM".into());
+                                }
+                                let base = a.ram_base.map(|f| unsafe { f() }).unwrap_or(0);
+                                let mut buf = vec![0u8; sz];
+                                let got = unsafe { frd(0, buf.as_mut_ptr(), sz as u32) } as usize;
+                                buf.truncate(got);
+                                Ok((base, buf))
+                            });
+                            let _ = reply.send(res);
+                        }
+                        Cmd::RamWrite { offset, val, reply } => {
+                            let res = ensure(&mut api).and_then(|a| {
+                                let Some(fwr) = a.ram_write else {
+                                    return Err("RAM poke unavailable".into());
+                                };
+                                if unsafe { fwr(offset, val) } != 0 {
+                                    Ok(())
+                                } else {
+                                    Err("failed to poke address".into())
+                                }
+                            });
+                            let _ = reply.send(res);
+                        }
                     }
                 }
             })
@@ -695,6 +749,22 @@ pub fn set_runahead(frames: i32) -> Result<(), String> {
     let (rtx, rrx) = mpsc::channel();
     worker_tx()
         .send(Cmd::SetRunAhead { frames, reply: rtx })
+        .map_err(|_| "native core worker unavailable".to_string())?;
+    rrx.recv().map_err(|_| "native core worker dropped".to_string())?
+}
+
+pub fn ram_dump() -> Result<(u32, Vec<u8>), String> {
+    let (rtx, rrx) = mpsc::channel();
+    worker_tx()
+        .send(Cmd::RamDump { reply: rtx })
+        .map_err(|_| "native core worker unavailable".to_string())?;
+    rrx.recv().map_err(|_| "native core worker dropped".to_string())?
+}
+
+pub fn ram_write(offset: u32, val: u8) -> Result<(), String> {
+    let (rtx, rrx) = mpsc::channel();
+    worker_tx()
+        .send(Cmd::RamWrite { offset, val, reply: rtx })
         .map_err(|_| "native core worker unavailable".to_string())?;
     rrx.recv().map_err(|_| "native core worker dropped".to_string())?
 }

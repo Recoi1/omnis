@@ -5,6 +5,7 @@ mod discord_rpc;
 mod native_core;
 mod netplay;
 mod patcher;
+mod ram_scanner;
 mod rom_hash;
 mod vb_core;
 
@@ -773,6 +774,42 @@ fn get_diagnostics() -> serde_json::Value {
 }
 
 #[tauri::command]
+fn ram_scan_first(mode: String, value: Option<u8>) -> serde_json::Value {
+    match ram_scanner::scan_first(&mode, value) {
+        Ok(v) => v,
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn ram_scan_next(mode: String, value: Option<u8>) -> serde_json::Value {
+    match ram_scanner::scan_next(&mode, value) {
+        Ok(v) => v,
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn ram_scan_reset() -> serde_json::Value {
+    ram_scanner::reset_scan();
+    serde_json::json!({ "ok": true })
+}
+
+#[tauri::command]
+fn ram_poke(offset: u32, val: u8) -> serde_json::Value {
+    match ram_scanner::poke(offset, val) {
+        Ok(_) => serde_json::json!({ "ok": true }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn ram_heatmap() -> Result<tauri::ipc::Response, String> {
+    let buf = ram_scanner::heatmap_packet()?;
+    Ok(tauri::ipc::Response::new(buf))
+}
+
+#[tauri::command]
 fn native_reset() -> serde_json::Value {
     match native_core::reset() {
         Ok(_) => serde_json::json!({ "ok": true }),
@@ -1420,6 +1457,7 @@ fn main() {
             netplay_host, netplay_join, netplay_disconnect, netplay_sync, netplay_status,
             pick_patch_file, rom_hashes, save_video_clip, open_clips_folder, cache_stats, clear_temp_cache, discord_set_presence,
             get_launch_rom, create_desktop_shortcut, get_diagnostics,
+            ram_scan_first, ram_scan_next, ram_scan_reset, ram_poke, ram_heatmap,
             gamepad_poll, gamepad_list,
             ra_login, ra_logout, ra_set_options, ra_load_game, ra_unload_game, ra_poll_state, ra_get_achievements, ra_tick_ext_ram,
             pick_folder, scan_folder, quit, lookup
