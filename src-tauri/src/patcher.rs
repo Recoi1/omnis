@@ -267,6 +267,99 @@ pub fn resolve_patched_rom(
     Ok((out_path.to_string_lossy().into_owned(), Some(patch_name)))
 }
 
+fn encode_bps_varint(out: &mut Vec<u8>, mut v: usize) {
+    loop {
+        let x = (v & 0x7F) as u8;
+        v >>= 7;
+        if v == 0 {
+            out.push(0x80 | x);
+            break;
+        }
+        out.push(x);
+        v -= 1;
+    }
+}
+
+/// Pure-Rust IPS Patch Creator (Replaces Lunar IPS)
+pub fn create_ips_patch(orig: &[u8], modified: &[u8]) -> Result<Vec<u8>, String> {
+    if modified.len() > 0xFF_FFFE {
+        return Err("IPS format supports ROMs up to 16 MB — use BPS for larger ROMs.".into());
+    }
+    let mut out = b"PATCH".to_vec();
+    let mut i = 0usize;
+    while i < modified.len() {
+        let orig_b = orig.get(i).copied();
+        if orig_b == Some(modified[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < modified.len() && (i - start) < 0xFFFE {
+            // Stop chunk if we see 6+ consecutive matching bytes
+            let mut same = 0usize;
+            while i + same < modified.len() && orig.get(i + same).copied() == Some(modified[i + same]) && same < 6 {
+                same += 1;
+            }
+            if same >= 6 { break; }
+            i += 1;
+        }
+        let mut offset = start;
+        let mut slice = &modified[start..i];
+        // Avoid IPS EOF magic 0x454F46 at offset
+        if offset == 0x45_4F46 && offset > 0 {
+            offset -= 1;
+            slice = &modified[offset..i];
+        }
+        let len = slice.len();
+        out.push(((offset >> 16) & 0xFF) as u8);
+        out.push(((offset >> 8) & 0xFF) as u8);
+        out.push((offset & 0xFF) as u8);
+        out.push(((len >> 8) & 0xFF) as u8);
+        out.push((len & 0xFF) as u8);
+        out.extend_from_slice(slice);
+    }
+    out.extend_from_slice(b"EOF");
+    Ok(out)
+}
+
+/// Pure-Rust BPS Patch Creator with full Source/Target/Patch CRC32 verification (Replaces Flips)
+pub fn create_bps_patch(orig: &[u8], modified: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = b"BPS1".to_vec();
+    encode_bps_varint(&mut out, orig.len());
+    encode_bps_varint(&mut out, modified.len());
+    encode_bps_varint(&mut out, 0); // metadata len = 0
+
+    let mut pos = 0usize;
+    while pos < modified.len() {
+        // Count consecutive bytes identical to orig at same position (SourceRead)
+        let mut eq = 0usize;
+        while pos + eq < modified.len() && orig.get(pos + eq).copied() == Some(modified[pos + eq]) {
+            eq += 1;
+        }
+        if eq > 0 {
+            encode_bps_varint(&mut out, ((eq - 1) << 2) | 0);
+            pos += eq;
+        }
+        if pos >= modified.len() { break; }
+        // Count consecutive differing bytes (TargetRead)
+        let diff_start = pos;
+        while pos < modified.len() && orig.get(pos).copied() != Some(modified[pos]) {
+            pos += 1;
+        }
+        let diff_len = pos - diff_start;
+        if diff_len > 0 {
+            encode_bps_varint(&mut out, ((diff_len - 1) << 2) | 1);
+            out.extend_from_slice(&modified[diff_start..pos]);
+        }
+    }
+
+    out.extend_from_slice(&crc32_bytes(orig).to_le_bytes());
+    out.extend_from_slice(&crc32_bytes(modified).to_le_bytes());
+    let pcrc = crc32_bytes(&out);
+    out.extend_from_slice(&pcrc.to_le_bytes());
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,5 +429,17 @@ mod tests {
         p.extend_from_slice(&[0u8; 12]); // footer
         let out = apply_ups(&src, &p).expect("apply ups");
         assert_eq!(out, b"ABBA");
+    }
+
+    #[test]
+    fn creates_and_verifies_ips_and_bps_patches() {
+        let orig = b"THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG 1234567890".to_vec();
+        let modi = b"THE QUICK CRIMSON FOX JUMPS OVER THE OMNIS DOG 1234567890!".to_vec();
+
+        let ips = create_ips_patch(&orig, &modi).expect("create ips");
+        assert_eq!(apply_ips(&orig, &ips).expect("apply created ips"), modi);
+
+        let bps = create_bps_patch(&orig, &modi).expect("create bps");
+        assert_eq!(apply_bps(&orig, &bps).expect("apply created bps"), modi);
     }
 }

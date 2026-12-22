@@ -22,14 +22,16 @@
   <nav class="header-actions" aria-label="Primary actions">
     <button class="hdr-btn hdr-primary" data-act="add-folder" title="Add a folder containing ROMs">+ Add Folder</button>
     <button class="hdr-btn" data-act="load-rom" title="Open a single ROM file">Open ROM</button>
-    <button class="hdr-btn" data-act="folders" id="btn-hdr-folders" title="Manage watched ROM folders">Folders</button>
-    <button class="hdr-btn" data-act="systems" title="View built-in systems &amp; Core Downloader">Cores</button>
-    <button class="hdr-btn" data-act="netplay" id="btn-hdr-netplay" title="Host or join LAN / Direct-IP Netplay">Netplay</button>
-    <button class="hdr-btn hdr-chaos" data-act="chaos" title="Multi-Game Chaos Shuffler (WarioWare Roulette)">&#127922; Chaos</button>
+    <button class="hdr-btn" data-act="systems" title="Manage built-in systems &amp; Core Downloader">Cores</button>
+    <button class="hdr-btn" data-act="discover" title="Omnis Hub: Homebrew, PC Recomps, Migration, Cloud Sync, Doctor, Streaming &amp; Tools">Hub</button>
+    <button class="hdr-btn" data-act="netplay" id="btn-hdr-netplay" title="Online Room-Code Netplay &amp; Browser Stream Co-Op">Netplay</button>
+    <button class="hdr-btn" data-act="bigpicture" title="Console / Handheld Big Picture Dashboard (F1)">Big Picture</button>
   </nav>
 
   <div class="menu-right">
     <button class="hdr-btn hdr-upd-pill" id="btn-update-pill" hidden title="New Omnis version available">&#8593; Update</button>
+    <button class="hdr-btn" data-act="profile" title="Lifetime Stats, Completion Journal, Media Gallery &amp; Gamer Card">Stats</button>
+    <button class="hdr-btn hdr-profile" id="btn-profile-switch" data-act="profiles" title="Switch User Profile (isolated saves per person)">M Main</button>
     <button class="hdr-btn hdr-ra" id="btn-ra-header" data-act="ra-account" title="RetroAchievements account">&#127942; Sign In</button>
   </div>
 </header>
@@ -44,6 +46,8 @@
       <div class="hero-actions">
         <button class="btn-primary" data-act="add-folder">+ Add ROM Folder</button>
         <button class="btn-ghost" data-act="load-rom">Open Single ROM</button>
+        <button class="btn-link hero-sublink" data-act="migrate">Import from RetroArch / Dolphin&#8230;</button>
+        <button class="btn-link hero-sublink" data-act="discover">Browse Free Homebrew&#8230;</button>
       </div>
     </div>
     <div class="hero-art-frame">
@@ -66,6 +70,7 @@
       </select>
       <button class="btn-icon" id="btn-grid-size" title="Cycle cover grid size">&#9638;</button>
       <span class="lib-count" id="lib-count">0 games</span>
+      <button class="btn-icon" data-act="folders" id="btn-hdr-folders" title="Manage watched ROM folders">Folders</button>
       <button class="btn-icon" data-act="refresh" title="Scan folders for new or removed games">&#8635; Refresh</button>
       <button class="btn-icon" data-act="rescrape" title="Fetch cover art and descriptions">&#10022; Fetch Art</button>
     </div>
@@ -84,7 +89,7 @@
   <div class="play-bar">
     <div class="play-bar-left">
       <button id="back" class="btn-ghost btn-sm">&#8249; Library</button>
-      <span class="badge-builtin" id="play-sys-badge">GB</span>
+      <button id="play-sys-badge" class="badge-builtin" style="cursor:pointer;border:none;" title="Click to switch core or download new cores">GB</button>
       <span class="badge-mut" id="play-mut-badge" hidden>MIRROR</span>
       <span class="play-title" id="play-title">Game</span>
     </div>
@@ -102,18 +107,35 @@
         </div>
       </div>
       <button id="btn-rewind" class="btn-ghost btn-sm" title="Rewind (Backspace or Select+Left)">&#8634;</button>
-      <button id="btn-shot" class="btn-ghost btn-sm" title="Screenshot (F12)">&#128247;</button>
-      <button id="btn-rec" class="btn-ghost btn-sm" title="Record Gameplay Clip (.webm, F10)">&#9679; Rec</button>
-      <button id="btn-replay-save" class="btn-ghost btn-sm" title="30s Instant Replay Buffer (Alt+F10)">30s</button>
-      <button id="btn-sr-hud" class="btn-ghost btn-sm" title="Speedrun Split Timer">&#9201;</button>
-      <button id="btn-lab-drawer" class="btn-ghost btn-sm" title="Live RAM Scanner &amp; Memory Heatmap">&#128269; Lab</button>
-      <button id="btn-fps-hud" class="btn-ghost btn-sm" title="Toggle FPS HUD (F9)">FPS</button>
       <button id="btn-play-pause" class="btn-primary btn-sm">Pause</button>
-      <button id="btn-reset" class="btn-ghost btn-sm">Reset</button>
       <button id="btn-ff" class="btn-ghost btn-sm" title="Toggle 2x speed (or hold Tab)">2x</button>
-      <button id="btn-netplay-play" class="btn-ghost btn-sm" data-act="netplay" title="LAN / Direct-IP Netplay">Netplay</button>
+      <button id="btn-reset" class="btn-ghost btn-sm" title="Reset game">Reset</button>
+
+      <!-- Clean Grouped Play Tools Popover -->
+      <div class="play-tools-wrap" id="play-tools-wrap">
+        <button id="btn-play-tools" class="btn-ghost btn-sm" title="In-game Tools, Translator, Guide, Vault, Capture &amp; Lab">Tools &#9662;</button>
+        <div id="play-tools-menu" class="play-tools-menu" hidden>
+          <div class="ptm-section">PLAY &amp; ASSIST</div>
+          <button id="btn-translate-hud" class="ptm-item"><span>Live Screen Translator</span><kbd>F7</kbd></button>
+          <button id="btn-guide-hud" class="ptm-item"><span>Guide, PDF Manual &amp; Type Chart</span><kbd>F4</kbd></button>
+          <button id="btn-save-vault" class="ptm-item"><span>Branching Save Vault</span><kbd>Vault</kbd></button>
+          <button id="btn-gameplay-lab" class="ptm-item"><span>Audio EQ, Practice, Ghost &amp; Copilot</span><kbd>Studio</kbd></button>
+          <button id="btn-lab-drawer" class="ptm-item"><span>RAM Scanner &amp; Memory Matrix</span><kbd>RE Lab</kbd></button>
+          <div class="ptm-section">CAPTURE &amp; SPEEDRUN</div>
+          <button id="btn-shot" class="ptm-item"><span>Take Screenshot</span><kbd>F12</kbd></button>
+          <button id="btn-rec" class="ptm-item"><span>&#9679; Record Gameplay Clip</span><kbd>F10</kbd></button>
+          <button id="btn-replay-save" class="ptm-item"><span>Save 30s Instant Replay</span><kbd>Alt+F10</kbd></button>
+          <button id="btn-sr-hud" class="ptm-item"><span>Speedrun Split Timer</span><kbd>Splits</kbd></button>
+          <button id="btn-challenge-export" class="ptm-item"><span>Export .omnis-challenge</span><kbd>Share</kbd></button>
+          <button id="btn-fps-hud" class="ptm-item"><span>Toggle FPS Counter</span><kbd>F9</kbd></button>
+          <div class="ptm-section">MULTIPLAYER &amp; MODES</div>
+          <button id="btn-netplay-play" class="ptm-item" data-act="netplay"><span>Netplay &amp; Browser Stream Co-Op</span><kbd>Co-Op</kbd></button>
+          <button class="ptm-item" data-act="chaos"><span>Multi-Game Chaos Shuffler</span><kbd>Chaos</kbd></button>
+        </div>
+      </div>
+
       <button id="btn-ra-drawer" class="btn-ghost btn-sm" title="RetroAchievements">&#127942;</button>
-      <button id="btn-game-settings" class="btn-ghost btn-sm" data-act="game-settings">&#9881; Settings</button>
+      <button id="btn-game-settings" class="btn-ghost btn-sm" data-act="game-settings" title="Per-Game Settings">&#9881;</button>
       <button id="btn-fullscreen" class="btn-ghost btn-sm" data-act="fullscreen" title="Fullscreen (F11)">&#9974;</button>
     </div>
   </div>
@@ -130,6 +152,26 @@
       <div class="chaos-track"><div id="chaos-fill" class="chaos-fill"></div></div>
     </div>
     <div id="fps-hud" class="fps-hud" hidden>60 FPS</div>
+    <div id="ghost-race-hud" class="ghost-race-hud" hidden></div>
+    <div id="practice-hud" class="practice-hud" hidden>
+      <span id="pr-stats">Attempts: 1</span>
+      <button class="btn-primary btn-sm" id="pr-hud-retry">Retry</button>
+      <button class="btn-ghost btn-sm" id="pr-hud-clear">Clear!</button>
+      <button class="btn-ghost btn-sm" id="pr-hud-stop">End</button>
+    </div>
+    <div id="radial-wheel" class="radial-wheel" hidden>
+      <div class="rw-card">
+        <div class="rw-title">OMNIS QUICK WHEEL (L3+R3)</div>
+        <div class="rw-grid">
+          <button class="btn-primary btn-sm" data-rw="save">Save State</button>
+          <button class="btn-ghost btn-sm" data-rw="load">Load State</button>
+          <button class="btn-ghost btn-sm" data-rw="rewind">&#8634; Rewind</button>
+          <button class="btn-ghost btn-sm" data-rw="ff">2x Speed</button>
+          <button class="btn-ghost btn-sm" data-rw="translate">&#127760; Translate</button>
+          <button class="btn-ghost btn-sm" data-rw="shot">&#128247; Shot</button>
+        </div>
+      </div>
+    </div>
     <aside id="speedrun-hud" class="speedrun-hud" hidden>
       <div class="sr-head">
         <span>SPEEDRUN SPLITS</span>
@@ -146,8 +188,40 @@
     <div class="crt-bezel" id="crt-bezel">
       <div class="crt-inner" id="crt-inner">
         <canvas id="emu-screen"></canvas>
+        <canvas id="emu-gl-screen" class="emu-gl-screen" hidden></canvas>
         <div class="lcd-scanline" id="lcd-scanline"></div>
       </div>
+    </div>
+    <div id="shader-split-bar" class="shader-split-bar" hidden>
+      <span>RAW</span>
+      <input type="range" id="shader-split-range" min="5" max="95" value="50" style="flex:1;accent-color:#dc143c;">
+      <span>GPU SHADER</span>
+      <button class="btn-ghost btn-sm" id="shader-split-close">Done</button>
+    </div>
+
+    <!-- Live Screen Translator Subtitle Overlay (F7) -->
+    <div id="tr-overlay" class="tr-overlay" hidden>
+      <div class="tr-head">
+        <span class="tr-badge">&#127760; LIVE TRANSLATOR</span>
+        <span id="tr-meta" class="tr-meta"></span>
+        <div class="tr-controls">
+          <select id="tr-lang-sel" class="s-select tr-sel" title="Source game language">
+            <option value="ja">JA</option>
+            <option value="ko">KO</option>
+            <option value="zh-CN">ZH</option>
+            <option value="es">ES</option>
+            <option value="fr">FR</option>
+            <option value="de">DE</option>
+            <option value="auto">Auto</option>
+          </select>
+          <button class="btn-ghost btn-sm" id="tr-crop-btn" title="Toggle Bottom Dialogue Box vs Full Screen OCR">Box: Bottom</button>
+          <button class="btn-ghost btn-sm" id="tr-rescan-btn" title="Re-scan frame (F7)">&#8635; Scan</button>
+          <button class="btn-ghost btn-sm" id="tr-cfg-btn" title="Translator Settings">&#9881;</button>
+          <button class="btn-primary btn-sm" id="tr-close-btn">Resume</button>
+        </div>
+      </div>
+      <div id="tr-text" class="tr-text"></div>
+      <div id="tr-orig" class="tr-orig"></div>
     </div>
 
     <!-- Quick In-Game Pause Overlay (Esc or Controller Guide) -->
@@ -171,6 +245,36 @@
         <div class="pause-hint">Press Esc or Guide to resume &middot; Select+R1/L1 for instant Save/Load</div>
       </div>
     </div>
+
+    <!-- In-Game Spoiler-Free Guide, PDF Manual & Quick Reference Drawer (F4) -->
+    <aside class="ra-drawer guide-drawer" id="guide-drawer" hidden>
+      <div class="ra-drawer-bar">
+        <span>GUIDE &amp; MANUAL (F4)</span>
+        <button class="modal-close" id="guide-drawer-close" aria-label="Close">&times;</button>
+      </div>
+      <div class="ra-drawer-filters">
+        <button class="ra-filter-btn active" data-guide-tab="manual">PDF Manual</button>
+        <button class="ra-filter-btn" data-guide-tab="ref">Quick Ref</button>
+        <button class="ra-filter-btn" data-guide-tab="ai">Spoiler-Free AI</button>
+      </div>
+      <div id="guide-pane-manual" class="lab-pane">
+        <div id="guide-manual-box"></div>
+      </div>
+      <div id="guide-pane-ref" class="lab-pane" hidden>
+        <div id="guide-ref-box"></div>
+      </div>
+      <div id="guide-pane-ai" class="lab-pane" hidden>
+        <div class="s-help" style="margin-bottom:8px;">Stuck in a puzzle or dungeon? Pick how much help you want without spoiling the story.</div>
+        <textarea id="guide-hint-q" class="s-input" rows="3" placeholder="e.g. Where do I find the Hookshot in Water Temple?" style="width:100%;resize:vertical;"></textarea>
+        <label class="turbo-chk" style="margin:8px 0;"><input type="checkbox" id="guide-hint-img" class="ra-check"> Include current game screenshot</label>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn-ghost btn-sm" id="guide-hint-1">1. Gentle Nudge</button>
+          <button class="btn-ghost btn-sm" id="guide-hint-2">2. Clear Hint</button>
+          <button class="btn-primary btn-sm" id="guide-hint-3">3. Full Solution</button>
+        </div>
+        <div id="guide-hint-out" class="v3-report" hidden style="margin-top:10px;white-space:pre-wrap;"></div>
+      </div>
+    </aside>
 
     <!-- In-Game RE & Cheat Lab Slide-Over Drawer (RAM Scanner + Memory Matrix) -->
     <aside class="ra-drawer lab-drawer" id="lab-drawer" hidden>
@@ -253,6 +357,7 @@
       <div class="settings-panes">
         <!-- Tab 1: Display & Audio (Built-In Games) -->
         <section class="spane" data-spane="display">
+          <div id="gs-v3-banner-slot"></div>
           <div class="setting-row">
             <div>
               <div class="s-label">Screen Size</div>
@@ -302,14 +407,36 @@
           </div>
           <div class="setting-row">
             <div>
-              <div class="s-label">Screen Shader</div>
-              <div class="s-help">Optional CRT phosphor curvature or handheld LCD pixel grid.</div>
+              <div class="s-label">GPU Shader &amp; CRT Studio (WebGL2)</div>
+              <div class="s-help">Real GLSL GPU post-processing with live Before/After comparison.</div>
             </div>
-            <select id="set-shader" class="s-select">
+            <div style="display:flex;gap:6px;align-items:center;">
+              <select id="set-shader" class="s-select">
+                <option value="none">None (Clean)</option>
+                <option value="trinitron">Sony Trinitron CRT (GPU)</option>
+                <option value="arcade-bloom">Arcade Bloom CRT (GPU)</option>
+                <option value="dmg-lcd">Game Boy DMG Dot-Matrix (GPU)</option>
+                <option value="gba-lcd">GBA True-Color LCD (GPU)</option>
+                <option value="ntsc">Composite NTSC (GPU)</option>
+                <option value="sharp-pixel">Sharp Pixel Upscaler (GPU)</option>
+                <option value="scanlines">Light Scanlines</option>
+              </select>
+              <button class="btn-ghost btn-sm" id="btn-shader-split" title="Toggle live Before/After split slider">Split</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Console Bezel / Live Ambient Glow</div>
+              <div class="s-help">Fill ultrawide/16:9 sidebars with console artwork or dynamic edge lighting.</div>
+            </div>
+            <select id="set-bezel" class="s-select">
               <option value="none">None (Clean)</option>
-              <option value="crt">CRT Phosphor + Curve</option>
-              <option value="lcd">Handheld LCD Grid</option>
-              <option value="scanlines">Crisp Scanlines</option>
+              <option value="ambient">Live Dynamic Ambient Glow</option>
+              <option value="auto">Auto Console Bezel</option>
+              <option value="dmg">Game Boy DMG Shell</option>
+              <option value="gbc">Game Boy Color Frame</option>
+              <option value="gba">GBA SP Bezel</option>
+              <option value="crt">Arcade CRT Bezel</option>
             </select>
           </div>
           <div class="setting-row">
@@ -498,6 +625,7 @@
             <input type="text" id="cheat-name-in" class="s-input" placeholder="Cheat name (e.g. Infinite Lives)" style="flex:1;">
             <input type="text" id="cheat-code-in" class="s-input" placeholder="Code (e.g. 04123456 00000063)" style="flex:1.4;">
             <button class="btn-primary btn-sm" id="btn-cheat-add">+ Add</button>
+            <button class="btn-ghost btn-sm" id="btn-fetch-cheats" title="Download verified cheats from libretro-database">&#10022; Fetch Cheats</button>
           </div>
           <div id="cheats-list" class="cheats-list"></div>
         </section>
@@ -529,14 +657,18 @@
           <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
               <div class="s-label">Custom Cover Art</div>
-              <button class="btn-ghost btn-sm" id="btn-pick-cover">Browse Image&#8230;</button>
+              <div style="display:flex;gap:6px;">
+                <button class="btn-ghost btn-sm" id="btn-3d-box">&#128230; 3D Box &amp; Art</button>
+                <button class="btn-ghost btn-sm" id="btn-pick-cover">Browse Image&#8230;</button>
+              </div>
             </div>
             <input type="text" id="set-custom-image" class="s-input" placeholder="https://… or pick a local PNG/JPG image">
           </div>
+          <div id="gs-mods-manager" class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;"></div>
           <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
               <div>
-                <div class="s-label">Soft-Patch File (ROM Hacks)</div>
+                <div class="s-label">Active Patch Path (Advanced)</div>
                 <div class="s-help">Auto-loads matching .bps/.ips/.ups beside ROM, or pick one manually.</div>
               </div>
               <button class="btn-ghost btn-sm" id="btn-pick-patch">Browse&#8230;</button>
@@ -625,6 +757,41 @@
   </div>
 </div>
 
+<!-- Full-Screen Console / Handheld Big Picture Dashboard (F1) -->
+<div id="bp-shell" class="bp-shell" hidden>
+  <div id="bp-backdrop" class="bp-backdrop"></div>
+  <div class="bp-scrim"></div>
+  <div class="bp-top">
+    <div class="bp-brand">
+      <img src="assets/icon-crimson.jpg" alt="" class="bp-logo">
+      <span>OMNIS CONSOLE OS</span>
+    </div>
+    <div id="bp-sys-tabs" class="bp-sys-tabs"></div>
+    <div class="bp-top-acts">
+      <button class="btn-ghost btn-sm" id="bp-btn-hub">&#10022; Hub</button>
+      <button class="btn-ghost btn-sm" id="bp-btn-exit">Exit (F1)</button>
+    </div>
+  </div>
+  <div class="bp-hero">
+    <h1 id="bp-focus-title" class="bp-focus-title">OMNIS</h1>
+    <div id="bp-focus-meta" class="bp-focus-meta"></div>
+    <p id="bp-focus-desc" class="bp-focus-desc"></p>
+    <div class="bp-hero-btns">
+      <button class="btn-primary" id="bp-btn-play">&#9654; Play Fullscreen</button>
+      <button class="btn-ghost" id="bp-btn-settings">&#9881; Game Settings</button>
+    </div>
+  </div>
+  <div id="bp-carousel" class="bp-carousel"></div>
+  <div class="bp-footer">
+    <span><kbd>&#9664; &#9654;</kbd> Browse</span>
+    <span><kbd>A</kbd> / <kbd>Enter</kbd> Play</span>
+    <span><kbd>X</kbd> Settings</span>
+    <span><kbd>LB / RB</kbd> Filter System</span>
+    <span><kbd>Y</kbd> Hub</span>
+    <span><kbd>B</kbd> / <kbd>F1</kbd> Exit</span>
+  </div>
+</div>
+
 <!-- Drag-and-Drop Overlay -->
 <div class="drop-overlay" id="drop-overlay" hidden>
   <div class="drop-card">
@@ -636,7 +803,7 @@
 
 <!-- Minimal Clean Status Bar -->
 <footer class="statusbar" id="statusbar">
-  <span class="stat" id="stat-status">Ready</span>
+  <button class="stat stat-btn stat-core-btn" id="stat-status" title="Click to change active core or download new cores">Ready</button>
   <div class="statusbar-right">
     <button class="stat stat-btn" id="stat-pad" title="Click to configure controller">No controller</button>
     <button class="stat stat-btn" id="stat-vol" hidden title="Click to mute/unmute">Volume 100%</button>
@@ -648,6 +815,14 @@
 <script src="js/omnis-native.js"></script>
 <script src="js/omnis-ra.js"></script>
 <script src="js/omnis-v2.js"></script>
+<script src="js/omnis-v3.js"></script>
+<script src="js/omnis-bigpicture.js"></script>
+<script src="js/omnis-shaders.js"></script>
+<script src="js/omnis-audio.js"></script>
+<script src="js/omnis-gameplay.js"></script>
+<script src="js/omnis-v4.js"></script>
+<script src="js/omnis-v5.js"></script>
+<script src="js/omnis-v6.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

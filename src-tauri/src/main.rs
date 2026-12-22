@@ -1,12 +1,35 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod airdrop_server;
+mod bios_doctor;
+mod challenge;
+mod cheat_db;
+mod cloud_sync;
+mod companion;
 mod core_manager;
 mod discord_rpc;
+mod ghost_replay;
+mod guide_hub;
+mod handheld_export;
+mod homebrew;
+mod library_doctor;
+mod media_gallery;
+mod migrator;
 mod native_core;
 mod netplay;
+mod optimizer;
 mod patcher;
+mod profiles;
 mod ram_scanner;
+mod randomizer;
+mod recomp_hub;
+mod remote_coop;
 mod rom_hash;
+mod save_converter;
+mod save_vault;
+mod steam_sync;
+mod streamer_hub;
+mod translator;
 mod vb_core;
 
 use serde::Serialize;
@@ -559,6 +582,10 @@ fn import_dropped_paths(paths: Vec<String>) -> serde_json::Value {
         if !p.is_file() { continue; }
         let fname = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let lower = fname.to_lowercase();
+        if lower.ends_with(".omnis-challenge") {
+            results.push(serde_json::json!({ "kind": "challenge", "path": raw }));
+            continue;
+        }
         if core_manager::is_known_bios_filename(&lower) {
             match core_manager::import_bios_file(p) {
                 Ok(dest) => results.push(serde_json::json!({ "kind": "bios", "name": fname, "dest": dest })),
@@ -591,10 +618,827 @@ fn netplay_host(port: Option<u16>) -> serde_json::Value {
 }
 
 #[tauri::command]
-fn netplay_join(addr: String) -> serde_json::Value {
-    match netplay::join(&addr) {
+fn netplay_join(addr: String, spectator: Option<bool>) -> serde_json::Value {
+    match netplay::join_with_mode(&addr, spectator.unwrap_or(false)) {
         Ok(v) => v,
         Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn netplay_send_chat(text: String) -> serde_json::Value {
+    match netplay::send_chat(&text) {
+        Ok(_) => serde_json::json!({ "ok": true }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn netplay_poll_chat() -> Vec<netplay::ChatLine> {
+    netplay::poll_chat()
+}
+
+/* ---------- Wave 1: Migration Wizard, Auto-Optimizer, Homebrew Store ---------- */
+#[tauri::command]
+async fn migrator_scan() -> Vec<migrator::DetectedSource> {
+    tauri::async_runtime::spawn_blocking(migrator::scan_all_sources)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn migrator_pick_custom() -> Option<migrator::DetectedSource> {
+    let dir = rfd::FileDialog::new()
+        .set_title("Choose Existing Emulator Folder (RetroArch, Dolphin, PCSX2, etc.)")
+        .pick_folder()?;
+    migrator::scan_custom_dir(&dir)
+}
+
+#[tauri::command]
+async fn migrator_import(opts: migrator::ImportOptions) -> migrator::ImportReport {
+    tauri::async_runtime::spawn_blocking(move || migrator::import_sources(opts))
+        .await
+        .unwrap_or_else(|_| migrator::ImportReport {
+            ok: false,
+            bios_copied: 0,
+            saves_copied: 0,
+            skipped_identical: 0,
+            backups_created: 0,
+            bytes_copied: 0,
+            rom_folders: Vec::new(),
+            errors: vec!["migration worker error".into()],
+        })
+}
+
+#[tauri::command]
+fn optimizer_profile(title: String, sys: String) -> optimizer::GameProfile {
+    optimizer::recommend_profile(&title, &sys)
+}
+
+#[tauri::command]
+fn homebrew_featured() -> Vec<homebrew::HomebrewItem> {
+    homebrew::featured_catalog()
+}
+
+#[tauri::command]
+async fn homebrew_search(query: String, platform: String, page: Option<u32>) -> serde_json::Value {
+    tauri::async_runtime::spawn_blocking(move || {
+        match homebrew::search_homebrew_hub(&query, &platform, page.unwrap_or(1)) {
+            Ok(items) => serde_json::json!({ "ok": true, "items": items }),
+            Err(e) => serde_json::json!({ "ok": false, "error": e, "items": [] }),
+        }
+    })
+    .await
+    .unwrap_or_else(|_| serde_json::json!({ "ok": false, "error": "search worker error", "items": [] }))
+}
+
+#[tauri::command]
+async fn homebrew_install(download_url: String, filename: String) -> serde_json::Value {
+    tauri::async_runtime::spawn_blocking(move || {
+        match homebrew::install_homebrew(&download_url, &filename) {
+            Ok((rom_path, folder)) => serde_json::json!({ "ok": true, "path": rom_path, "folder": folder }),
+            Err(e) => serde_json::json!({ "ok": false, "error": e }),
+        }
+    })
+    .await
+    .unwrap_or_else(|_| serde_json::json!({ "ok": false, "error": "download worker error" }))
+}
+
+/* ---------- Wave 2: Built-In Cloud Save Sync & Native PC Recomp Hub ---------- */
+#[tauri::command]
+fn cloud_sync_get_config() -> cloud_sync::CloudSyncConfigView {
+    cloud_sync::get_config_view()
+}
+
+#[tauri::command]
+fn cloud_sync_save_config(cfg: cloud_sync::CloudSyncConfigInput) -> serde_json::Value {
+    match cloud_sync::update_config(cfg) {
+        Ok(v) => serde_json::json!({ "ok": true, "config": v }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn cloud_sync_pick_folder() -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title("Choose Cloud Sync Folder (OneDrive, Google Drive, Dropbox, Syncthing, NAS)")
+        .pick_folder()
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn cloud_sync_run(direction: String, settings_json: Option<String>) -> cloud_sync::SyncReport {
+    tauri::async_runtime::spawn_blocking(move || cloud_sync::sync_now(&direction, settings_json))
+        .await
+        .unwrap_or_else(|_| cloud_sync::SyncReport {
+            ok: false,
+            pushed: 0,
+            pulled: 0,
+            unchanged: 0,
+            conflicts: 0,
+            snapshots_saved: 0,
+            settings_pulled: None,
+            summary: "Cloud sync worker error".into(),
+            errors: vec!["worker error".into()],
+        })
+}
+
+#[tauri::command]
+fn cloud_sync_snapshots() -> Vec<cloud_sync::SyncSnapshot> {
+    cloud_sync::list_snapshots()
+}
+
+#[tauri::command]
+fn cloud_sync_restore_snapshot(snapshot_id: String) -> serde_json::Value {
+    match cloud_sync::restore_snapshot(&snapshot_id) {
+        Ok(p) => serde_json::json!({ "ok": true, "path": p }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+async fn recomp_list(auto_scan: Option<bool>) -> Vec<recomp_hub::RecompEntry> {
+    let scan = auto_scan.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || recomp_hub::list_recomps(scan))
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn recomp_pick_exe(id: String) -> serde_json::Value {
+    let Some(p) = rfd::FileDialog::new()
+        .set_title("Select Native PC Recomp / Decomp Executable (.exe)")
+        .add_filter("Windows Executable", &["exe"])
+        .pick_file()
+    else {
+        return serde_json::json!({ "ok": false, "cancelled": true });
+    };
+    match recomp_hub::set_recomp_exe(&id, &p.to_string_lossy()) {
+        Ok(entry) => serde_json::json!({ "ok": true, "entry": entry }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn recomp_add_custom(name: String, orig_sys: String) -> serde_json::Value {
+    let Some(p) = rfd::FileDialog::new()
+        .set_title("Select Native PC Recomp / Port Executable (.exe)")
+        .add_filter("Windows Executable", &["exe"])
+        .pick_file()
+    else {
+        return serde_json::json!({ "ok": false, "cancelled": true });
+    };
+    let final_name = if name.trim().is_empty() {
+        p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "PC Recomp".into())
+    } else {
+        name
+    };
+    match recomp_hub::add_custom_recomp(&final_name, &p.to_string_lossy(), &orig_sys) {
+        Ok(entry) => serde_json::json!({ "ok": true, "entry": entry }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn recomp_remove(id: String) -> serde_json::Value {
+    serde_json::json!({ "ok": recomp_hub::remove_custom_recomp(&id) })
+}
+
+#[tauri::command]
+fn recomp_launch(exe_path: String) -> serde_json::Value {
+    match recomp_hub::launch_recomp(&exe_path) {
+        Ok(_) => serde_json::json!({ "ok": true }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn recomp_match_rom(title: String, sys: String) -> recomp_hub::RomRecompMatch {
+    recomp_hub::match_rom_to_recomp(&title, &sys)
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> serde_json::Value {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return serde_json::json!({ "ok": false, "error": "invalid url" });
+    }
+    match std::process::Command::new("cmd").args(["/C", "start", "", &url]).spawn() {
+        Ok(_) => serde_json::json!({ "ok": true }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
+    }
+}
+
+/* ---------- Wave 3: One-Hotkey Live Screen Translator (F7) ---------- */
+#[tauri::command]
+fn translator_get_config() -> translator::TranslatorConfig {
+    translator::load_config()
+}
+
+#[tauri::command]
+fn translator_save_config(cfg: translator::TranslatorConfig) -> serde_json::Value {
+    match translator::save_config(cfg) {
+        Ok(c) => serde_json::json!({ "ok": true, "config": c }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+async fn translator_ocr_languages() -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(translator::list_ocr_languages)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn translator_translate_frame(data_url: String, source_lang: Option<String>) -> translator::TranslateResult {
+    tauri::async_runtime::spawn_blocking(move || translator::translate_frame(&data_url, source_lang))
+        .await
+        .unwrap_or_else(|_| translator::TranslateResult {
+            ok: false,
+            original: String::new(),
+            translated: String::new(),
+            ocr_lang: String::new(),
+            cached: false,
+            elapsed_ms: 0,
+            error: "translator worker error".into(),
+        })
+}
+
+/* ---------- Wave 4: Browser Remote Co-Op, Library Doctor, Guide/Manuals, Challenges ---------- */
+#[tauri::command]
+fn remote_coop_start(port: Option<u16>) -> serde_json::Value {
+    match remote_coop::start(port.unwrap_or(55436)) {
+        Ok(v) => v,
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn remote_coop_stop() -> serde_json::Value {
+    remote_coop::stop();
+    serde_json::json!({ "ok": true })
+}
+
+#[tauri::command]
+fn remote_coop_status() -> serde_json::Value {
+    remote_coop::status()
+}
+
+#[tauri::command]
+fn remote_coop_push_frame(data_url: String) {
+    remote_coop::push_jpeg_base64(&data_url);
+}
+
+#[tauri::command]
+async fn doctor_scan(folders: Vec<String>) -> library_doctor::DoctorReport {
+    tauri::async_runtime::spawn_blocking(move || library_doctor::scan_folders(&folders))
+        .await
+        .unwrap_or_else(|_| library_doctor::DoctorReport {
+            scanned_files: 0,
+            total_bytes: 0,
+            exact_dupes: Vec::new(),
+            region_dupes: Vec::new(),
+            compressible_roms: Vec::new(),
+            est_reclaim_dupes: 0,
+            est_reclaim_compress: 0,
+            has_chdman: false,
+        })
+}
+
+#[tauri::command]
+async fn doctor_quarantine(paths: Vec<String>) -> library_doctor::ActionReport {
+    tauri::async_runtime::spawn_blocking(move || library_doctor::quarantine_files(&paths))
+        .await
+        .unwrap_or_else(|_| library_doctor::ActionReport {
+            ok: false,
+            processed: 0,
+            bytes_saved: 0,
+            quarantine_dir: String::new(),
+            errors: vec!["worker error".into()],
+        })
+}
+
+#[tauri::command]
+async fn doctor_compress_zip(paths: Vec<String>) -> library_doctor::ActionReport {
+    tauri::async_runtime::spawn_blocking(move || library_doctor::compress_roms_to_zip(&paths))
+        .await
+        .unwrap_or_else(|_| library_doctor::ActionReport {
+            ok: false,
+            processed: 0,
+            bytes_saved: 0,
+            quarantine_dir: String::new(),
+            errors: vec!["worker error".into()],
+        })
+}
+
+#[tauri::command]
+fn guide_pick_manual() -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title("Attach Game Manual (.pdf)")
+        .add_filter("PDF Manual", &["pdf"])
+        .pick_file()
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn guide_load_manual(rom_path: String, custom_pdf: Option<String>) -> guide_hub::ManualLoadResult {
+    guide_hub::load_manual_pdf(&rom_path, custom_pdf.as_deref())
+}
+
+#[tauri::command]
+async fn guide_ask_hint(
+    game_title: String,
+    sys: String,
+    question: String,
+    level: u8,
+    screenshot_data_url: Option<String>,
+) -> guide_hub::HintResult {
+    tauri::async_runtime::spawn_blocking(move || {
+        guide_hub::ask_spoiler_free_hint(&game_title, &sys, &question, level, screenshot_data_url)
+    })
+    .await
+    .unwrap_or_else(|_| guide_hub::HintResult {
+        ok: false,
+        level,
+        text: String::new(),
+        error: "hint worker error".into(),
+    })
+}
+
+#[tauri::command]
+fn challenge_export(
+    rom_path: String,
+    manifest: challenge::ChallengeManifest,
+    thumb_data_url: Option<String>,
+) -> serde_json::Value {
+    let default_name = format!(
+        "{}.omnis-challenge",
+        manifest
+            .title
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+            .collect::<String>()
+    );
+    let Some(dest) = rfd::FileDialog::new()
+        .set_title("Export Shareable .omnis-challenge")
+        .set_file_name(&default_name)
+        .add_filter("Omnis Challenge", &["omnis-challenge"])
+        .save_file()
+    else {
+        return serde_json::json!({ "ok": false, "cancelled": true });
+    };
+    // Save live state to temp slot 8 first, then package its bytes
+    let tmp_state_path = core_manager::save_path_for_rom(&rom_path, "state8");
+    if let Err(e) = native_core::save_state(tmp_state_path.to_string_lossy().into_owned()) {
+        return serde_json::json!({ "ok": false, "error": format!("core save state failed: {e}") });
+    }
+    let state_bytes = match std::fs::read(&tmp_state_path) {
+        Ok(b) if !b.is_empty() => b,
+        _ => return serde_json::json!({ "ok": false, "error": "could not read live save state bytes" }),
+    };
+    match challenge::export_challenge_file(&dest, &manifest, &state_bytes, thumb_data_url.as_deref()) {
+        Ok(bytes) => serde_json::json!({ "ok": true, "path": dest.to_string_lossy(), "bytes": bytes }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn challenge_pick_file() -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title("Import .omnis-challenge File")
+        .add_filter("Omnis Challenge", &["omnis-challenge"])
+        .pick_file()
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn challenge_import(path: String) -> serde_json::Value {
+    match challenge::import_challenge_file(Path::new(&path)) {
+        Ok(loaded) => serde_json::to_value(loaded).unwrap_or_else(|_| serde_json::json!({ "ok": false })),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn challenge_stage_slot(rom_path: String, temp_state_path: String, slot: u8) -> serde_json::Value {
+    match challenge::stage_challenge_into_slot(&rom_path, &temp_state_path, slot) {
+        Ok(_) => serde_json::json!({ "ok": true }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+/* ---------- Wave 5: Phone Companion, Save Converter, Media Gallery, Handheld Exporter ---------- */
+#[tauri::command]
+fn companion_start(port: Option<u16>) -> serde_json::Value {
+    match companion::start(port.unwrap_or(55437)) {
+        Ok(v) => v,
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn companion_stop() -> serde_json::Value {
+    companion::stop();
+    serde_json::json!({ "ok": true })
+}
+
+#[tauri::command]
+fn companion_status() -> serde_json::Value {
+    companion::status()
+}
+
+#[tauri::command]
+fn companion_update_state(snapshot_json: String) {
+    companion::update_state(snapshot_json);
+}
+
+#[tauri::command]
+fn companion_poll_commands() -> Vec<serde_json::Value> {
+    companion::poll_commands()
+}
+
+#[tauri::command]
+fn save_conv_pick_input() -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title("Choose Save File to Inspect / Convert")
+        .add_filter("Save Files", &["sav", "srm", "dsv", "eep", "sra", "mpk", "fla", "mcr", "mcd"])
+        .pick_file()
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn save_conv_inspect(path: String) -> save_converter::SaveInspection {
+    save_converter::inspect_save(Path::new(&path))
+}
+
+#[tauri::command]
+fn save_conv_convert(src_path: String, target_mode: String) -> save_converter::ConvertResult {
+    let src = Path::new(&src_path);
+    let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "converted".into());
+    let ext = match target_mode.as_str() {
+        "retroarch" => "srm",
+        "desmume" => "dsv",
+        "ps1_mcr" => "mcr",
+        "n64_swap32" | "n64_swap16" => src.extension().and_then(|s| s.to_str()).unwrap_or("sra"),
+        _ => "sav",
+    };
+    let Some(dest) = rfd::FileDialog::new()
+        .set_title("Save Converted Battery File")
+        .set_file_name(&format!("{stem}_converted.{ext}"))
+        .save_file()
+    else {
+        return save_converter::ConvertResult {
+            ok: false, out_path: String::new(), in_bytes: 0, out_bytes: 0,
+            summary: String::new(), error: "cancelled".into(),
+        };
+    };
+    save_converter::convert_save(src, &dest, &target_mode)
+}
+
+#[tauri::command]
+fn media_list() -> Vec<media_gallery::MediaItem> {
+    media_gallery::list_media()
+}
+
+#[tauri::command]
+fn media_read_data_url(path: String) -> serde_json::Value {
+    match media_gallery::read_media_data_url(&path) {
+        Ok(url) => serde_json::json!({ "ok": true, "data_url": url }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn media_delete(path: String) -> serde_json::Value {
+    match media_gallery::delete_media(&path) {
+        Ok(_) => serde_json::json!({ "ok": true }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn media_save_gamer_card(data_url: String) -> serde_json::Value {
+    match media_gallery::save_gamer_card(&data_url) {
+        Ok(p) => serde_json::json!({ "ok": true, "path": p }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn handheld_pick_dest() -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title("Choose Target Handheld SD Card / Folder")
+        .pick_folder()
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn handheld_export(req: handheld_export::HandheldExportRequest) -> handheld_export::HandheldExportReport {
+    let dest = req.dest_root.clone();
+    tauri::async_runtime::spawn_blocking(move || handheld_export::export_to_handheld(req))
+        .await
+        .unwrap_or_else(|_| handheld_export::HandheldExportReport {
+            ok: false, roms_copied: 0, saves_copied: 0, art_saved: 0, bytes_copied: 0,
+            dest_root: dest, errors: vec!["export worker error".into()],
+        })
+}
+
+/* ---------- Wave 6 (17 Features): Cheats DB, OBS/Twitch, Vault, BIOS Doctor, Randomizer,
+ * Steam Sync, Wi-Fi AirDrop, Ghost Replay, Multi-User Profiles, IPS/BPS Patch Creator ---------- */
+#[tauri::command]
+async fn cheat_db_fetch(game_name: String, sys: String) -> cheat_db::CheatFetchResult {
+    tauri::async_runtime::spawn_blocking(move || cheat_db::fetch_verified_cheats(&game_name, &sys))
+        .await
+        .unwrap_or_else(|_| cheat_db::CheatFetchResult {
+            ok: false, matched_file: String::new(), cheats: Vec::new(), error: "worker error".into(),
+        })
+}
+
+#[tauri::command]
+fn streamer_obs_start(port: Option<u16>) -> serde_json::Value {
+    match streamer_hub::obs_start(port.unwrap_or(55438)) {
+        Ok(v) => v,
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn streamer_obs_stop() -> serde_json::Value {
+    streamer_hub::obs_stop();
+    serde_json::json!({ "ok": true })
+}
+
+#[tauri::command]
+fn streamer_obs_update(json: String) {
+    streamer_hub::obs_update_state(json);
+}
+
+#[tauri::command]
+fn streamer_twitch_connect(channel: String, mode: String, cooldown_sec: Option<u64>) -> serde_json::Value {
+    match streamer_hub::twitch_connect(&channel, &mode, cooldown_sec.unwrap_or(12)) {
+        Ok(v) => v,
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn streamer_twitch_disconnect() -> serde_json::Value {
+    streamer_hub::twitch_disconnect();
+    serde_json::json!({ "ok": true })
+}
+
+#[tauri::command]
+fn streamer_twitch_poll() -> Vec<streamer_hub::TwitchEvent> {
+    streamer_hub::twitch_poll()
+}
+
+#[tauri::command]
+fn streamer_status() -> serde_json::Value {
+    streamer_hub::status()
+}
+
+#[tauri::command]
+fn vault_list(rom_path: String) -> Vec<save_vault::VaultCheckpoint> {
+    save_vault::list_checkpoints(&rom_path)
+}
+
+#[tauri::command]
+fn vault_create(rom_path: String, label: String, note: String, auto: bool, thumb_data_url: Option<String>) -> serde_json::Value {
+    let tmp = core_manager::save_path_for_rom(&rom_path, "state7");
+    if let Err(e) = native_core::save_state(tmp.to_string_lossy().into_owned()) {
+        return serde_json::json!({ "ok": false, "error": format!("core save state failed: {e}") });
+    }
+    let Ok(bytes) = std::fs::read(&tmp) else {
+        return serde_json::json!({ "ok": false, "error": "failed reading checkpoint bytes" });
+    };
+    match save_vault::save_checkpoint(&rom_path, &label, &note, auto, &bytes, thumb_data_url.as_deref()) {
+        Ok(cp) => serde_json::json!({ "ok": true, "checkpoint": cp }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn vault_restore(rom_path: String, id: String) -> serde_json::Value {
+    if let Err(e) = save_vault::restore_checkpoint_to_slot(&rom_path, &id, 7) {
+        return serde_json::json!({ "ok": false, "error": e });
+    }
+    let slot_p = core_manager::save_path_for_rom(&rom_path, "state7");
+    match native_core::load_state(slot_p.to_string_lossy().into_owned()) {
+        Ok(_) => serde_json::json!({ "ok": true }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn vault_clone(rom_path: String, id: String, new_label: String) -> serde_json::Value {
+    match save_vault::clone_checkpoint(&rom_path, &id, &new_label) {
+        Ok(cp) => serde_json::json!({ "ok": true, "checkpoint": cp }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn vault_delete(rom_path: String, id: String) -> serde_json::Value {
+    serde_json::json!({ "ok": save_vault::delete_checkpoint(&rom_path, &id) })
+}
+
+#[tauri::command]
+async fn bios_doctor_check() -> Vec<bios_doctor::BiosCheckItem> {
+    tauri::async_runtime::spawn_blocking(bios_doctor::check_all_bios).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn bios_doctor_auto_import() -> serde_json::Value {
+    let Some(dir) = rfd::FileDialog::new()
+        .set_title("Choose Messy BIOS Folder (Auto-Identifies & Renames by MD5 Hash)")
+        .pick_folder()
+    else {
+        return serde_json::json!({ "ok": false, "cancelled": true });
+    };
+    let rep = tauri::async_runtime::spawn_blocking(move || bios_doctor::auto_import_folder(&dir))
+        .await
+        .unwrap_or(bios_doctor::BiosAutoImportReport { ok: false, scanned: 0, installed: Vec::new(), errors: vec!["worker error".into()] });
+    serde_json::to_value(rep).unwrap_or_else(|_| serde_json::json!({ "ok": false }))
+}
+
+#[tauri::command]
+fn randomizer_new_seed() -> String {
+    randomizer::generate_seed_code()
+}
+
+#[tauri::command]
+async fn randomizer_run(rom_path: String, sys: String, mode: String, seed: Option<String>) -> randomizer::RandomizeResult {
+    tauri::async_runtime::spawn_blocking(move || randomizer::randomize_rom(&rom_path, &sys, &mode, seed))
+        .await
+        .unwrap_or_else(|_| randomizer::RandomizeResult {
+            ok: false, seed_code: String::new(), out_path: String::new(), out_folder: String::new(),
+            sys: String::new(), mutations_applied: 0, summary: String::new(), error: "worker error".into(),
+        })
+}
+
+#[tauri::command]
+fn steam_detect_users() -> Vec<steam_sync::SteamUserDir> {
+    steam_sync::detect_steam_users()
+}
+
+#[tauri::command]
+async fn steam_sync_library(config_dir: String, games: Vec<steam_sync::SteamSyncGame>) -> steam_sync::SteamSyncReport {
+    tauri::async_runtime::spawn_blocking(move || steam_sync::sync_games_to_steam(&config_dir, &games))
+        .await
+        .unwrap_or_else(|_| steam_sync::SteamSyncReport {
+            ok: false, added: 0, art_saved: 0, shortcuts_path: String::new(),
+            backup_path: String::new(), error: "worker error".into(),
+        })
+}
+
+#[tauri::command]
+fn airdrop_start(port: Option<u16>, games: Vec<airdrop_server::AirDropGame>) -> serde_json::Value {
+    match airdrop_server::start(port.unwrap_or(55439), games) {
+        Ok(v) => v,
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn airdrop_stop() -> serde_json::Value {
+    airdrop_server::stop();
+    serde_json::json!({ "ok": true })
+}
+
+#[tauri::command]
+fn airdrop_status() -> serde_json::Value {
+    airdrop_server::status()
+}
+
+#[tauri::command]
+fn ghost_save(ghost: ghost_replay::GhostFile) -> serde_json::Value {
+    let fname = format!("{}.omnis-ghost", ghost.title.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect::<String>());
+    let Some(dest) = rfd::FileDialog::new()
+        .set_title("Save .omnis-ghost Input Replay")
+        .set_file_name(&fname)
+        .add_filter("Omnis Ghost", &["omnis-ghost"])
+        .save_file()
+    else {
+        return serde_json::json!({ "ok": false, "cancelled": true });
+    };
+    match ghost_replay::save_ghost(&dest, &ghost) {
+        Ok(bytes) => serde_json::json!({ "ok": true, "path": dest.to_string_lossy(), "bytes": bytes }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn ghost_load() -> serde_json::Value {
+    let Some(src) = rfd::FileDialog::new()
+        .set_title("Load .omnis-ghost Replay / Race File")
+        .add_filter("Omnis Ghost", &["omnis-ghost"])
+        .pick_file()
+    else {
+        return serde_json::json!({ "ok": false, "cancelled": true });
+    };
+    match ghost_replay::load_ghost(&src) {
+        Ok(g) => serde_json::json!({ "ok": true, "ghost": g }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn profiles_get() -> profiles::ProfileStore {
+    profiles::load_store()
+}
+
+#[tauri::command]
+fn profiles_switch(id: String) -> serde_json::Value {
+    match profiles::set_active(&id) {
+        Ok(st) => serde_json::json!({ "ok": true, "store": st }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn profiles_create(name: String, color: String) -> serde_json::Value {
+    match profiles::create_profile(&name, &color) {
+        Ok(st) => serde_json::json!({ "ok": true, "store": st }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn profiles_delete(id: String) -> serde_json::Value {
+    match profiles::delete_profile(&id) {
+        Ok(st) => serde_json::json!({ "ok": true, "store": st }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn patch_creator_build(orig_path: String, mod_path: String, format: String) -> serde_json::Value {
+    let ext = if format == "ips" { "ips" } else { "bps" };
+    let Some(dest) = rfd::FileDialog::new()
+        .set_title("Save Created Patch File")
+        .set_file_name(&format!("omnis_hack.{ext}"))
+        .add_filter("ROM Patch", &[ext])
+        .save_file()
+    else {
+        return serde_json::json!({ "ok": false, "cancelled": true });
+    };
+    let (Ok(orig), Ok(modi)) = (std::fs::read(&orig_path), std::fs::read(&mod_path)) else {
+        return serde_json::json!({ "ok": false, "error": "could not read original or modified ROM file" });
+    };
+    let built = if ext == "ips" {
+        patcher::create_ips_patch(&orig, &modi)
+    } else {
+        patcher::create_bps_patch(&orig, &modi)
+    };
+    match built {
+        Ok(bytes) => match std::fs::write(&dest, &bytes) {
+            Ok(_) => serde_json::json!({ "ok": true, "path": dest.to_string_lossy(), "bytes": bytes.len() }),
+            Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
+        },
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn multi_art_urls(name: String, sys: String) -> serde_json::Value {
+    let folder = match sys.as_str() {
+        "gb" => "Nintendo_-_Game_Boy",
+        "gbc" => "Nintendo_-_Game_Boy_Color",
+        "gba" => "Nintendo_-_Game_Boy_Advance",
+        "nes" => "Nintendo_-_Nintendo_Entertainment_System",
+        "snes" => "Nintendo_-_Super_Nintendo_Entertainment_System",
+        "n64" => "Nintendo_-_Nintendo_64",
+        "nds" => "Nintendo_-_Nintendo_DS",
+        "gc" => "Nintendo_-_GameCube",
+        "gen" => "Sega_-_Mega_Drive_-_Genesis",
+        "ps1" => "Sony_-_PlayStation",
+        "ps2" => "Sony_-_PlayStation_2",
+        "psp" => "Sony_-_PlayStation_Portable",
+        "dc" => "Sega_-_Dreamcast",
+        "sat" => "Sega_-_Saturn",
+        _ => return serde_json::json!({ "boxart": "", "title": "", "snap": "" }),
+    };
+    let clean = name.replace('&', "_").replace('*', "_").replace('/', "_").replace(':', "_");
+    let enc = urlencode(&format!("{clean}.png"));
+    let base = format!("https://raw.githubusercontent.com/libretro-thumbnails/{folder}/master");
+    serde_json::json!({
+        "boxart": format!("{base}/Named_Boxarts/{enc}"),
+        "title": format!("{base}/Named_Titles/{enc}"),
+        "snap": format!("{base}/Named_Snaps/{enc}"),
+    })
+}
+
+#[tauri::command]
+fn save_ost_audio(game_name: String, data: Vec<u8>) -> serde_json::Value {
+    let profile = std::env::var("USERPROFILE").unwrap_or_else(|_| ".".into());
+    let dir = std::path::PathBuf::from(profile).join("Documents").join("Omnis").join("soundtracks");
+    let _ = std::fs::create_dir_all(&dir);
+    let safe: String = game_name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).take(40).collect();
+    let ts = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let dst = dir.join(format!("{safe}_{ts}.webm"));
+    match std::fs::write(&dst, &data) {
+        Ok(_) => serde_json::json!({ "ok": true, "path": dst.to_string_lossy() }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
     }
 }
 
@@ -1454,7 +2298,31 @@ fn main() {
             bios_status, open_bios_folder, open_saves_folder, open_screenshots_folder,
             backup_all_saves, restore_all_saves, portable_status, toggle_portable_mode,
             install_texture_pack, import_dropped_paths, pick_cover_image, check_updates, install_latest_update,
-            netplay_host, netplay_join, netplay_disconnect, netplay_sync, netplay_status,
+            netplay_host, netplay_join, netplay_disconnect, netplay_sync, netplay_status, netplay_send_chat, netplay_poll_chat,
+            migrator_scan, migrator_pick_custom, migrator_import,
+            optimizer_profile,
+            homebrew_featured, homebrew_search, homebrew_install,
+            cloud_sync_get_config, cloud_sync_save_config, cloud_sync_pick_folder, cloud_sync_run, cloud_sync_snapshots, cloud_sync_restore_snapshot,
+            recomp_list, recomp_pick_exe, recomp_add_custom, recomp_remove, recomp_launch, recomp_match_rom, open_external_url,
+            translator_get_config, translator_save_config, translator_ocr_languages, translator_translate_frame,
+            remote_coop_start, remote_coop_stop, remote_coop_status, remote_coop_push_frame,
+            doctor_scan, doctor_quarantine, doctor_compress_zip,
+            guide_pick_manual, guide_load_manual, guide_ask_hint,
+            challenge_export, challenge_pick_file, challenge_import, challenge_stage_slot,
+            companion_start, companion_stop, companion_status, companion_update_state, companion_poll_commands,
+            save_conv_pick_input, save_conv_inspect, save_conv_convert,
+            media_list, media_read_data_url, media_delete, media_save_gamer_card,
+            handheld_pick_dest, handheld_export,
+            cheat_db_fetch,
+            streamer_obs_start, streamer_obs_stop, streamer_obs_update, streamer_twitch_connect, streamer_twitch_disconnect, streamer_twitch_poll, streamer_status,
+            vault_list, vault_create, vault_restore, vault_clone, vault_delete,
+            bios_doctor_check, bios_doctor_auto_import,
+            randomizer_new_seed, randomizer_run,
+            steam_detect_users, steam_sync_library,
+            airdrop_start, airdrop_stop, airdrop_status,
+            ghost_save, ghost_load,
+            profiles_get, profiles_switch, profiles_create, profiles_delete,
+            patch_creator_build, multi_art_urls, save_ost_audio,
             pick_patch_file, rom_hashes, save_video_clip, open_clips_folder, cache_stats, clear_temp_cache, discord_set_presence,
             get_launch_rom, create_desktop_shortcut, get_diagnostics,
             ram_scan_first, ram_scan_next, ram_scan_reset, ram_poke, ram_heatmap,

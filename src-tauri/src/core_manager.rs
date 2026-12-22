@@ -113,7 +113,7 @@ pub const CORE_CATALOG: &[CoreSpec] = &[
     CoreSpec {
         id: "mgba",
         name: "mGBA",
-        systems: &["gba"],
+        systems: &["gba", "gb", "gbc"],
         bucket: "non-gpl",
         license: "MPL-2.0",
         kind: CoreKind::Libretro,
@@ -123,7 +123,7 @@ pub const CORE_CATALOG: &[CoreSpec] = &[
         cli_mode: "",
         source: CoreSource::BuildbotZip("mgba_libretro.dll.zip"),
         asset_zip: None,
-        note: "High-compatibility GBA core (optional upgrade over bundled SkyEmu).",
+        note: "High-compatibility GBA / GB / GBC core (optional upgrade over bundled SkyEmu / ares).",
     },
     CoreSpec {
         id: "xenia_canary",
@@ -206,6 +206,156 @@ pub const CORE_CATALOG: &[CoreSpec] = &[
     },
 
     // --- Bucket 2: Runtime Core Downloader (GPL — Never Bundled) ---
+    CoreSpec {
+        id: "gambatte",
+        name: "Gambatte",
+        systems: &["gb", "gbc"],
+        bucket: "gpl",
+        license: "GPLv2",
+        kind: CoreKind::Libretro,
+        is_upgrade: true,
+        dll_name: "gambatte_libretro.dll",
+        exe_hint: "",
+        cli_mode: "",
+        source: CoreSource::BuildbotZip("gambatte_libretro.dll.zip"),
+        asset_zip: None,
+        note: "Ultra-fast, accurate Game Boy / GBC core beloved by speedrunners & RetroAchievements.",
+    },
+    CoreSpec {
+        id: "mesen",
+        name: "Mesen (NES)",
+        systems: &["nes"],
+        bucket: "gpl",
+        license: "GPLv3",
+        kind: CoreKind::Libretro,
+        is_upgrade: true,
+        dll_name: "mesen_libretro.dll",
+        exe_hint: "",
+        cli_mode: "",
+        source: CoreSource::BuildbotZip("mesen_libretro.dll.zip"),
+        asset_zip: None,
+        note: "Gold-standard cycle-accurate NES / Famicom core with HD pack & mapper support.",
+    },
+    CoreSpec {
+        id: "fceumm",
+        name: "FCEUmm (NES)",
+        systems: &["nes"],
+        bucket: "gpl",
+        license: "GPLv2",
+        kind: CoreKind::Libretro,
+        is_upgrade: true,
+        dll_name: "fceumm_libretro.dll",
+        exe_hint: "",
+        cli_mode: "",
+        source: CoreSource::BuildbotZip("fceumm_libretro.dll.zip"),
+        asset_zip: None,
+        note: "Fast, ultra-compatible NES core supporting rare homebrew & ROM-hack mappers.",
+    },
+    CoreSpec {
+        id: "bsnes",
+        name: "bsnes (SNES)",
+        systems: &["snes"],
+        bucket: "gpl",
+        license: "GPLv3",
+        kind: CoreKind::Libretro,
+        is_upgrade: true,
+        dll_name: "bsnes_libretro.dll",
+        exe_hint: "",
+        cli_mode: "",
+        source: CoreSource::BuildbotZip("bsnes_libretro.dll.zip"),
+        asset_zip: None,
+        note: "Cycle-accurate Super Nintendo core with widescreen HD Mode 7 support.",
+    },
+    CoreSpec {
+        id: "snes9x",
+        name: "Snes9x (SNES)",
+        systems: &["snes"],
+        bucket: "gpl",
+        license: "Non-Commercial",
+        kind: CoreKind::Libretro,
+        is_upgrade: true,
+        dll_name: "snes9x_libretro.dll",
+        exe_hint: "",
+        cli_mode: "",
+        source: CoreSource::BuildbotZip("snes9x_libretro.dll.zip"),
+        asset_zip: None,
+        note: "Fast, rock-solid SNES core great for Kaizo ROM hacks & low-latency play.",
+    },
+    CoreSpec {
+        id: "genesis_plus_gx",
+        name: "Genesis Plus GX",
+        systems: &["gen", "mcd"],
+        bucket: "gpl",
+        license: "Non-Commercial",
+        kind: CoreKind::Libretro,
+        is_upgrade: true,
+        dll_name: "genesis_plus_gx_libretro.dll",
+        exe_hint: "",
+        cli_mode: "",
+        source: CoreSource::BuildbotZip("genesis_plus_gx_libretro.dll.zip"),
+        asset_zip: None,
+        note: "Gold-standard Sega Genesis, Master System, Game Gear & Sega CD core.",
+    },
+    CoreSpec {
+        id: "mupen64plus_next",
+        name: "Mupen64Plus-Next (N64)",
+        systems: &["n64"],
+        bucket: "gpl",
+        license: "GPLv2",
+        kind: CoreKind::Libretro,
+        is_upgrade: true,
+        dll_name: "mupen64plus_next_libretro.dll",
+        exe_hint: "",
+        cli_mode: "",
+        source: CoreSource::BuildbotZip("mupen64plus_next_libretro.dll.zip"),
+        asset_zip: None,
+        note: "Enhanced N64 core with GLideN64 HD upscaling & custom texture packs.",
+    },
+    CoreSpec {
+        id: "swanstation",
+        name: "SwanStation (PS1)",
+        systems: &["ps1"],
+        bucket: "gpl",
+        license: "GPLv3",
+        kind: CoreKind::Libretro,
+        is_upgrade: true,
+        dll_name: "swanstation_libretro.dll",
+        exe_hint: "",
+        cli_mode: "",
+        source: CoreSource::BuildbotZip("swanstation_libretro.dll.zip"),
+        asset_zip: None,
+        note: "DuckStation libretro core with PGXP geometry correction & HD PS1 upscaling.",
+    },
+    CoreSpec {
+        id: "beetle_psx",
+        name: "Beetle PSX (PS1)",
+        systems: &["ps1"],
+        bucket: "gpl",
+        license: "GPLv2",
+        kind: CoreKind::Libretro,
+        is_upgrade: true,
+        dll_name: "mednafen_psx_libretro.dll",
+        exe_hint: "",
+        cli_mode: "",
+        source: CoreSource::BuildbotZip("mednafen_psx_libretro.dll.zip"),
+        asset_zip: None,
+        note: "Software-accurate Mednafen PlayStation 1 core.",
+    },
+    CoreSpec {
+        id: "beetle_pce",
+        name: "Beetle PCE (PC Engine)",
+        systems: &["pce"],
+        bucket: "gpl",
+        license: "GPLv2",
+        kind: CoreKind::Libretro,
+        is_upgrade: true,
+        dll_name: "mednafen_pce_libretro.dll",
+        exe_hint: "",
+        cli_mode: "",
+        source: CoreSource::BuildbotZip("mednafen_pce_libretro.dll.zip"),
+        asset_zip: None,
+        note: "High-accuracy PC Engine / TurboGrafx-16 / SuperGrafx & CD core.",
+    },
     CoreSpec {
         id: "dolphin",
         name: "Dolphin",
@@ -454,8 +604,24 @@ pub fn system_dir() -> PathBuf {
     d
 }
 
+fn active_profile_lock() -> &'static Mutex<String> {
+    static P: OnceLock<Mutex<String>> = OnceLock::new();
+    P.get_or_init(|| Mutex::new("main".to_string()))
+}
+
+pub fn set_active_profile_id(id: &str) {
+    if let Ok(mut g) = active_profile_lock().lock() {
+        *g = if id.trim().is_empty() { "main".to_string() } else { id.trim().to_string() };
+    }
+}
+
 pub fn saves_dir() -> PathBuf {
-    let d = app_data_root().join("saves");
+    let pid = active_profile_lock().lock().map(|g| g.clone()).unwrap_or_else(|_| "main".into());
+    let d = if pid == "main" {
+        app_data_root().join("saves")
+    } else {
+        app_data_root().join("saves_profiles").join(&pid)
+    };
     let _ = fs::create_dir_all(&d);
     d
 }

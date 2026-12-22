@@ -1026,9 +1026,12 @@
     const innerEl = $("crt-inner");
     innerEl.classList.toggle("smooth", cfg.filter === "smooth");
     innerEl.classList.remove("shader-crt", "shader-lcd", "shader-scanlines");
-    if (cfg.shader === "crt") innerEl.classList.add("shader-crt");
-    else if (cfg.shader === "lcd") innerEl.classList.add("shader-lcd");
-    else if (cfg.shader === "scanlines") innerEl.classList.add("shader-scanlines");
+    if (window.OmnisShaders && window.OmnisShaders.isGpuShader(cfg.shader)) {
+      window.OmnisShaders.apply(cfg.shader);
+    } else {
+      if (window.OmnisShaders) window.OmnisShaders.apply("none");
+      if (cfg.shader === "scanlines") innerEl.classList.add("shader-scanlines");
+    }
     $("lcd-scanline").style.opacity = String(cfg.scanlines / 100);
     const vol = Math.max(0, Math.min(100, Math.round(cfg.volume)));
     if (vol > 0) prevVol = vol;
@@ -1040,6 +1043,7 @@
     $("btn-ff").classList.toggle("active-toggle", ffToggled || cfg.speed > 1);
     $("play-title").textContent = displayTitleFor(activeGame);
     if (window.OmnisV2) window.OmnisV2.applyMutators(activeGame, cfg, drv);
+    if (window.OmnisGameplay) window.OmnisGameplay.applyBezel(cfg.bezel || "none", activeGame.sys);
     layoutPlayViewport();
   }
 
@@ -1343,6 +1347,8 @@
     });
     renderSystemPills();
     renderGames();
+    const hb = $("hero-banner");
+    if (hb) hb.classList.toggle("hero-compact", games.length > 0);
     enrichAll(false);
   }
 
@@ -1551,6 +1557,7 @@
       setStatus(sysCode(g.sys), "playing (" + coreLabel + "): " + displayTitleFor(g));
       if (window.OmnisRA) window.OmnisRA.onGameStart(g, useNativeLibretro || !!(spec && spec.native));
       if (window.OmnisV2) window.OmnisV2.onGameStart(g);
+      if (window.OmnisV6) window.OmnisV6.onGameStart(g);
     } else {
       const errMsg = (drv.getLastError && drv.getLastError()) || ("failed to boot " + sysCode(g.sys) + " ROM");
       backToLibrary();
@@ -1565,6 +1572,11 @@
     stopClipRecording();
     updateDiscordPresence(null);
     if (window.OmnisV2) window.OmnisV2.onGameStop();
+    if (window.OmnisV3) window.OmnisV3.onGameStop();
+    if (window.OmnisV4) window.OmnisV4.onGameStop();
+    if (window.OmnisV6) window.OmnisV6.onGameStop();
+    if (window.OmnisGameplay) window.OmnisGameplay.onGameStop();
+    if (window.OmnisShaders) window.OmnisShaders.apply("none");
     flushPlaytime();
     playSessionStartMs = 0;
     closePauseOverlay(false);
@@ -1635,6 +1647,7 @@
     $("set-scale").value = cfg.scale;
     $("set-filter").value = cfg.filter;
     $("set-shader").value = cfg.shader || "none";
+    if ($("set-bezel")) $("set-bezel").value = cfg.bezel || "none";
     $("set-palette").value = cfg.palette;
     $("set-res3d").value = String(cfg.res3d || 1);
     $("set-widescreen").checked = !!cfg.widescreen;
@@ -1676,6 +1689,8 @@
 
     renderCheatsList();
     renderBindsList();
+    if (window.OmnisV3 && editingGame) window.OmnisV3.onOpenGameSettings(editingGame);
+    if (window.OmnisV4 && editingGame) window.OmnisV4.renderModsManager(editingGame);
   }
 
   function renderCheatsList() {
@@ -1972,9 +1987,15 @@
   function openModal(title, html) {
     $("modal-title").textContent = title;
     $("modal-body").innerHTML = html;
+    const mc = document.querySelector("#modal .modal-card");
+    if (mc) mc.classList.toggle("modal-hub", title === "OMNIS HUB");
     $("modal").hidden = false;
   }
-  function closeModal() { $("modal").hidden = true; }
+  function closeModal() {
+    const mc = document.querySelector("#modal .modal-card");
+    if (mc) mc.classList.remove("modal-hub");
+    $("modal").hidden = true;
+  }
 
   function showFoldersModal() {
     openModal(
@@ -2144,7 +2165,7 @@
               '<div class="hk-grid">' + hkRows + '</div>' +
             '</div>' +
             '<div class="data-card" style="grid-column:1/-1;">' +
-              '<div class="data-card-title">Omnis Software Updates (v2.0.0)</div>' +
+              '<div class="data-card-title">Omnis Software Updates (v3.0.0)</div>' +
               '<div class="data-card-sub" id="data-update-status">Check GitHub Releases and one-click download &amp; install new builds directly inside Omnis.</div>' +
               '<div class="cm-prog-wrap" id="upd-prog" hidden><div class="cm-prog-bar"><div class="cm-prog-fill" id="upd-fill"></div></div><div class="cm-prog-txt" id="upd-txt"></div></div>' +
               '<div class="data-card-btns">' +
@@ -2485,6 +2506,157 @@
     await renderNp();
   }
 
+  /* ---------- Quick Core Switcher & Downloader (Click Bottom Status Bar or System Badge) ---------- */
+  async function showQuickCoreSwitcher(sysId) {
+    if (!sysId) {
+      await showSystemsModal("downloader");
+      return;
+    }
+    const g = activeGame;
+    const spec = coreSpec(sysId);
+    const bundledName = spec ? spec.name : (sysCode(sysId) + " Built-in");
+    openModal(
+      "CORE SWITCHER & DOWNLOADER — " + sysCode(sysId),
+      '<div id="qcs-body">Loading available cores for ' + esc(sysCode(sysId)) + '…</div>'
+    );
+
+    async function renderQcs() {
+      const wrap = $("qcs-body");
+      if (!wrap) return;
+      const catalog = TAURI ? await api("cores_catalog") : [];
+      const resolved = TAURI ? await api("core_resolve", { sysId }) : { mode: "bundled" };
+      const matches = (catalog || []).filter((it) => Array.isArray(it.systems) && it.systems.includes(sysId));
+      const hasBundled = isBuiltIn(sysId) && !["gc","3ds","psp","dc","sat","switch","wiiu","x360","vita","ps3","ps4","xbox"].includes(sysId);
+      const activeIsBundled = resolved && resolved.mode === "bundled";
+
+      let html =
+        '<div class="s-help" style="margin-bottom:10px;">Switch the active core for <strong>' + esc(sysCode(sysId)) + '</strong> or download alternative cores right here. Switching reloads your current game immediately (battery saves carry over!).</div>' +
+        '<div class="cm-list">';
+
+      if (hasBundled) {
+        html +=
+          '<div class="cm-card">' +
+            '<div class="cm-card-main">' +
+              '<div class="cm-card-top">' +
+                '<strong>' + esc(bundledName) + ' (Built-In)</strong>' +
+                '<span class="cm-lic lic-perm">Bundled Non-GPL</span>' +
+                '<span class="cm-mode-tag">IN-APP</span>' +
+              '</div>' +
+              '<div class="cm-card-note">Zero-setup native core bundled inside Omnis (Save States, Rewind, RAM Scanner &amp; RetroAchievements).</div>' +
+            '</div>' +
+            '<div class="cm-card-acts">' +
+              (activeIsBundled
+                ? '<span class="cm-active-pill">Active &#10003;</span>'
+                : '<button class="btn-primary btn-sm" id="qcs-use-bundled">Switch &amp; Relaunch</button>') +
+            '</div>' +
+          '</div>';
+      }
+
+      if (!matches.length) {
+        html += '<div class="s-help" style="padding:8px 0;">No additional downloadable cores are cataloged for ' + esc(sysCode(sysId)) + ' yet — open All Cores below to browse all downloadable cores.</div>';
+      }
+
+      for (const it of matches) {
+        const licCls = it.bucket === "gpl" ? "lic-gpl" : "lic-perm";
+        const modeTag = it.kind === "libretro" ? "IN-APP" : "CLI";
+        const isActive = resolved && resolved.core_id === it.id;
+        let acts = "";
+        if (!it.installed) {
+          acts = '<button class="btn-primary btn-sm" data-qcs-dl="' + esc(it.id) + '">&#8595; Download Core</button>';
+        } else {
+          if (isActive) {
+            acts += '<span class="cm-active-pill">Active &#10003;</span>';
+          } else {
+            acts += '<button class="btn-primary btn-sm" data-qcs-use="' + esc(it.id) + '">Switch &amp; Relaunch</button>';
+          }
+          acts += '<button class="btn-ghost btn-sm" data-qcs-rm="' + esc(it.id) + '">Remove</button>';
+        }
+        html +=
+          '<div class="cm-card" data-qcs-card="' + esc(it.id) + '">' +
+            '<div class="cm-card-main">' +
+              '<div class="cm-card-top">' +
+                '<strong>' + esc(it.name) + '</strong>' +
+                '<span class="cm-lic ' + licCls + '">' + esc(it.license) + '</span>' +
+                '<span class="cm-mode-tag">' + modeTag + '</span>' +
+              '</div>' +
+              '<div class="cm-card-note">' + esc(it.note) + '</div>' +
+              '<div class="cm-prog-wrap" hidden>' +
+                '<div class="cm-prog-bar"><div class="cm-prog-fill"></div></div>' +
+                '<div class="cm-prog-txt"></div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="cm-card-acts">' + acts + '</div>' +
+          '</div>';
+      }
+
+      html +=
+        '</div>' +
+        '<div class="s-actions" style="margin-top:14px;justify-content:space-between;">' +
+          '<button class="btn-ghost btn-sm" id="qcs-all-cores">Browse All Systems &amp; Cores&#8230;</button>' +
+          '<button class="btn-ghost btn-sm" id="qcs-close">Close</button>' +
+        '</div>';
+
+      wrap.innerHTML = html;
+
+      const useBundled = $("qcs-use-bundled");
+      if (useBundled) useBundled.addEventListener("click", async () => {
+        await api("core_set_active", { sysId, coreId: "bundled" });
+        showToast("Switched " + sysCode(sysId) + " to " + bundledName);
+        closeModal();
+        if (g && activeGame && activeGame.path === g.path) await openGame(g, { skipAutoResume: true });
+      });
+
+      wrap.querySelectorAll("[data-qcs-use]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const cid = btn.dataset.qcsUse;
+          await api("core_set_active", { sysId, coreId: cid });
+          showToast("Switched " + sysCode(sysId) + " core to " + cid + "!");
+          closeModal();
+          if (g && activeGame && activeGame.path === g.path) await openGame(g, { skipAutoResume: true });
+        });
+      });
+
+      wrap.querySelectorAll("[data-qcs-dl]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const cid = btn.dataset.qcsDl;
+          const card = btn.closest(".cm-card");
+          const prog = card ? card.querySelector(".cm-prog-wrap") : null;
+          const fill = card ? card.querySelector(".cm-prog-fill") : null;
+          const txt = card ? card.querySelector(".cm-prog-txt") : null;
+          btn.disabled = true;
+          btn.textContent = "Downloading…";
+          if (prog) prog.hidden = false;
+          if (txt) txt.textContent = "Connecting…";
+          const stopPoll = startDownloadProgressPoller(cid, fill, txt);
+          const res = await api("core_download", { coreId: cid });
+          stopPoll();
+          if (res && res.ok) {
+            if (fill) fill.style.width = "100%";
+            showToast("Downloaded " + cid + "! Click Switch & Relaunch to use it.");
+            await renderQcs();
+          } else {
+            btn.disabled = false;
+            btn.textContent = "Retry";
+            if (txt) txt.textContent = "Failed: " + ((res && res.error) || "network error");
+          }
+        });
+      });
+
+      wrap.querySelectorAll("[data-qcs-rm]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await api("core_remove", { coreId: btn.dataset.qcsRm });
+          showToast("Removed core");
+          await renderQcs();
+        });
+      });
+
+      $("qcs-all-cores").addEventListener("click", () => showSystemsModal("upgrades"));
+      $("qcs-close").addEventListener("click", closeModal);
+    }
+
+    await renderQcs();
+  }
+
   /* ---------- Status Bar ---------- */
   function setStatus(mid, status) {
     const el = $("stat-status");
@@ -2520,8 +2692,15 @@
         case "fullscreen": toggleFullscreen(); break;
         case "folders": showFoldersModal(); break;
         case "systems": await showSystemsModal(); break;
-        case "netplay": await showNetplayModal(); break;
+        case "discover": if (window.OmnisV3) window.OmnisV3.openHubModal("discover"); break;
+        case "bigpicture": if (window.OmnisBigPicture) window.OmnisBigPicture.open(); break;
+        case "migrate": if (window.OmnisV3) window.OmnisV3.openHubModal("migrate"); break;
+        case "cloud": if (window.OmnisV3) window.OmnisV3.openHubModal("cloud"); break;
+        case "recomps": if (window.OmnisV3) window.OmnisV3.openHubModal("recomps"); break;
+        case "netplay": if (window.OmnisV3) window.OmnisV3.openNetplayModal(); else await showNetplayModal(); break;
         case "chaos": if (window.OmnisV2) window.OmnisV2.openShufflerModal(); break;
+        case "profile": if (window.OmnisV5) window.OmnisV5.openProfileGalleryModal("stats"); break;
+        case "profiles": if (window.OmnisV6) window.OmnisV6.openProfilesModal(); break;
         case "ra-account":
           if (window.OmnisRA) {
             if (activeGame && window.OmnisRA.isLoggedIn()) window.OmnisRA.toggleDrawer();
@@ -2538,6 +2717,9 @@
   $("set-scale").addEventListener("change", (e) => onEditGameSetting({ scale: e.target.value }));
   $("set-filter").addEventListener("change", (e) => onEditGameSetting({ filter: e.target.value }));
   $("set-shader").addEventListener("change", (e) => onEditGameSetting({ shader: e.target.value }));
+  if ($("set-bezel")) $("set-bezel").addEventListener("change", (e) => onEditGameSetting({ bezel: e.target.value }));
+  if ($("btn-fetch-cheats")) $("btn-fetch-cheats").addEventListener("click", () => { if (editingGame && window.OmnisV6) window.OmnisV6.fetchCheatsForGame(editingGame); });
+  if ($("btn-3d-box")) $("btn-3d-box").addEventListener("click", () => { if (editingGame && window.OmnisV6) window.OmnisV6.open3DBoxModal(editingGame); });
   $("set-palette").addEventListener("change", (e) => onEditGameSetting({ palette: e.target.value }));
   $("set-res3d").addEventListener("change", (e) => onEditGameSetting({ res3d: Number(e.target.value) || 1 }));
   $("set-widescreen").addEventListener("change", (e) => onEditGameSetting({ widescreen: !!e.target.checked }));
@@ -2837,6 +3019,15 @@
   $("btn-ff").addEventListener("click", () => { if (activeGame) { ffToggled = !ffToggled; applyActiveGameSettings(); } });
 
   $("brand-home").addEventListener("click", () => { if (!$("play").hidden) backToLibrary(); });
+  $("stat-status").addEventListener("click", () => {
+    if (activeGame && !$("play").hidden) showQuickCoreSwitcher(activeGame.sys);
+    else showSystemsModal("downloader");
+  });
+  if ($("play-sys-badge")) {
+    $("play-sys-badge").addEventListener("click", () => {
+      if (activeGame) showQuickCoreSwitcher(activeGame.sys);
+    });
+  }
   $("search").addEventListener("input", (e) => { searchQuery = e.target.value; renderGames(); });
   $("stat-vol").addEventListener("click", () => {
     if (!activeGame) return;
@@ -2846,10 +3037,35 @@
   });
 
   // Modals & Keyboard shortcuts
+  const playToolsBtn = $("btn-play-tools");
+  const playToolsMenu = $("play-tools-menu");
+  if (playToolsBtn && playToolsMenu) {
+    playToolsBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      playToolsMenu.hidden = !playToolsMenu.hidden;
+    });
+    playToolsMenu.addEventListener("click", () => { playToolsMenu.hidden = true; });
+    document.addEventListener("click", (ev) => {
+      if (!playToolsMenu.hidden && !ev.target.closest("#play-tools-wrap")) {
+        playToolsMenu.hidden = true;
+      }
+    });
+  }
+
   $("settings-close").addEventListener("click", closeSettings);
   $("settings-modal").addEventListener("click", (e) => { if (e.target === $("settings-modal")) closeSettings(); });
-  $("modal-close").addEventListener("click", closeModal);
-  $("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeModal(); });
+  $("modal-close").addEventListener("click", () => {
+    const mc = document.querySelector("#modal .modal-card");
+    if (mc) mc.classList.remove("modal-hub");
+    closeModal();
+  });
+  $("modal").addEventListener("click", (e) => {
+    if (e.target === $("modal")) {
+      const mc = document.querySelector("#modal .modal-card");
+      if (mc) mc.classList.remove("modal-hub");
+      closeModal();
+    }
+  });
 
   document.addEventListener("keydown", (e) => {
     if (listeningGlobalHk) {
@@ -2901,6 +3117,8 @@
         return;
       }
       if (matchHk(globalHotkeys.loadState)) { e.preventDefault(); loadStateSlot(activeSaveSlot); return; }
+      if (e.key === "F4" && window.OmnisV4) { e.preventDefault(); window.OmnisV4.toggleGuideDrawer(); return; }
+      if (e.key === "F7" && window.OmnisV3) { e.preventDefault(); window.OmnisV3.triggerScreenTranslate(false); return; }
       if (matchHk(globalHotkeys.fpsHud)) { e.preventDefault(); toggleFpsHud(); return; }
       if (e.altKey && e.key === "F10" && window.OmnisV2) { e.preventDefault(); window.OmnisV2.saveInstantReplay(); return; }
       if (matchHk(globalHotkeys.recordClip)) { e.preventDefault(); toggleClipRecording(); return; }
@@ -2911,6 +3129,9 @@
     }
     if (e.key === "F11") { e.preventDefault(); toggleFullscreen(); return; }
     if (e.key === "Escape") {
+      if ($("play-tools-menu") && !$("play-tools-menu").hidden) { $("play-tools-menu").hidden = true; return; }
+      if ($("guide-drawer") && !$("guide-drawer").hidden && window.OmnisV4) { window.OmnisV4.toggleGuideDrawer(false); return; }
+      if (window.OmnisV3 && window.OmnisV3.isTranslatorOpen()) { window.OmnisV3.closeTranslatorOverlay(true); return; }
       if ($("ra-modal") && !$("ra-modal").hidden && window.OmnisRA) { window.OmnisRA.closeAccountModal(); return; }
       if ($("ra-drawer") && !$("ra-drawer").hidden && window.OmnisRA) { window.OmnisRA.closeDrawer(); return; }
       if (!$("settings-modal").hidden) { closeSettings(); return; }
@@ -2938,6 +3159,10 @@
       let biosImported = 0;
       let launchGame = null;
       for (const it of items) {
+        if (it.kind === "challenge" && it.path && window.OmnisV4) {
+          window.OmnisV4.importAndLaunchChallenge(it.path);
+          return;
+        }
         if (it.kind === "bios") {
           biosImported++;
         } else if (it.kind === "folder" && it.path) {
@@ -3006,6 +3231,141 @@
         const next = (cur.cheats || []).concat([{ name, code, enabled: true }]);
         updateGameCfg(activeGame.path, activeGame.sys, { cheats: next });
         applyActiveCheats();
+      },
+    });
+  }
+  if (window.OmnisV3) {
+    window.OmnisV3.init({
+      getActiveGame: () => activeGame,
+      isPlaying: () => playing,
+      getGameCfg: getGameCfg,
+      openGame: openGame,
+      openModal: openModal,
+      closeModal: closeModal,
+      showToast: showToast,
+      addFolderPath: (f) => {
+        if (f && !folders.includes(f)) {
+          folders.push(f);
+          saveFolders();
+        }
+      },
+      rescanLibrary: () => scanAll(),
+      applyGameSettingPatch: (g, patch) => {
+        updateGameCfg(g.path, g.sys, patch);
+        if (editingGame && editingGame.path === g.path) populateSettingsForm();
+        if (activeGame && activeGame.path === g.path) applyActiveGameSettings();
+      },
+      pauseForOverlay: () => {
+        const drv = activeDriver();
+        if (drv && playing) { drv.stop(); playing = false; updatePlayPauseBtn(); }
+      },
+      resumeFromOverlay: () => {
+        const drv = activeDriver();
+        if (drv && activeGame && !playing) { drv.start(); playing = true; updatePlayPauseBtn(); }
+      },
+      exportSettingsJson: () => JSON.stringify({ gameConfigs, globalHotkeys }),
+      importSettingsJson: (txt) => {
+        try {
+          const parsed = JSON.parse(txt);
+          if (parsed && parsed.gameConfigs) {
+            Object.assign(gameConfigs, parsed.gameConfigs);
+            saveGameConfigs();
+          }
+          if (parsed && parsed.globalHotkeys) {
+            Object.assign(globalHotkeys, parsed.globalHotkeys);
+            saveHotkeys();
+          }
+        } catch (e) {}
+      },
+    });
+  }
+  if (window.OmnisBigPicture) {
+    window.OmnisBigPicture.init({
+      getGames: () => games,
+      getGameCfg: getGameCfg,
+      getMetaFor: (p) => metaCache[p] || null,
+      displayTitleFor: displayTitleFor,
+      coverUrlFor: coverUrlFor,
+      formatPlaytime: formatPlaytime,
+      openGame: openGame,
+      openGameSettings: openGameSettings,
+    });
+  }
+  if (window.OmnisV4) {
+    window.OmnisV4.init({
+      getGames: () => games,
+      getFolders: () => folders,
+      getActiveGame: () => activeGame,
+      getActiveDriver: () => activeDriver(),
+      getGameCfg: getGameCfg,
+      displayTitleFor: displayTitleFor,
+      openGame: openGame,
+      openModal: openModal,
+      closeModal: closeModal,
+      showToast: showToast,
+      rescanLibrary: () => scanAll(),
+      applyGameSettingPatch: (g, patch) => {
+        updateGameCfg(g.path, g.sys, patch);
+        if (editingGame && editingGame.path === g.path) populateSettingsForm();
+        if (activeGame && activeGame.path === g.path) applyActiveGameSettings();
+      },
+    });
+  }
+  if (window.OmnisShaders) window.OmnisShaders.init();
+  if (window.OmnisV5) {
+    window.OmnisV5.init({
+      getGames: () => games,
+      getActiveGame: () => activeGame,
+      isPlaying: () => playing,
+      getGameCfg: getGameCfg,
+      displayTitleFor: displayTitleFor,
+      coverUrlFor: coverUrlFor,
+      openGame: openGame,
+      openModal: openModal,
+      closeModal: closeModal,
+      showToast: showToast,
+      applyGameSettingPatch: (g, patch) => {
+        updateGameCfg(g.path, g.sys, patch);
+        if (editingGame && editingGame.path === g.path) populateSettingsForm();
+        if (activeGame && activeGame.path === g.path) applyActiveGameSettings();
+      },
+    });
+  }
+  if (window.OmnisGameplay) {
+    window.OmnisGameplay.init({
+      getActiveGame: () => activeGame,
+      getActiveDriver: () => activeDriver(),
+      displayTitleFor: displayTitleFor,
+      openModal: openModal,
+      closeModal: closeModal,
+      showToast: showToast,
+      applyGameSettingPatch: (g, patch) => {
+        updateGameCfg(g.path, g.sys, patch);
+        if (editingGame && editingGame.path === g.path) populateSettingsForm();
+        if (activeGame && activeGame.path === g.path) applyActiveGameSettings();
+      },
+    });
+  }
+  if (window.OmnisV6) {
+    window.OmnisV6.init({
+      getGames: () => games,
+      getActiveGame: () => activeGame,
+      getActiveDriver: () => activeDriver(),
+      isPlaying: () => playing,
+      getGameCfg: getGameCfg,
+      displayTitleFor: displayTitleFor,
+      coverUrlFor: coverUrlFor,
+      openGame: openGame,
+      openModal: openModal,
+      closeModal: closeModal,
+      showToast: showToast,
+      addFolderPath: (f) => {
+        if (f && !folders.includes(f)) { folders.push(f); saveFolders(); }
+      },
+      applyGameSettingPatch: (g, patch) => {
+        updateGameCfg(g.path, g.sys, patch);
+        if (editingGame && editingGame.path === g.path) populateSettingsForm();
+        if (activeGame && activeGame.path === g.path) applyActiveGameSettings();
       },
     });
   }

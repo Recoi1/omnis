@@ -510,6 +510,8 @@ fn worker_tx() -> &'static mpsc::Sender<Cmd> {
                                 if let Some(set_p2) = a.set_net_p2 {
                                     if hook.active {
                                         set_p2(1, hook.p2_pad.buttons, hook.p2_pad.lx, hook.p2_pad.ly, hook.p2_pad.rx, hook.p2_pad.ry);
+                                    } else if let Some(rc_pad) = crate::remote_coop::current_p2_pad() {
+                                        set_p2(1, rc_pad.buttons, rc_pad.lx, rc_pad.ly, rc_pad.rx, rc_pad.ry);
                                     } else {
                                         set_p2(0, 0, 0, 0, 0, 0);
                                     }

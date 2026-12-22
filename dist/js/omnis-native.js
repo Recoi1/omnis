@@ -273,7 +273,9 @@
         S.audioCtx = new AC();
         S.gainNode = S.audioCtx.createGain();
         S.gainNode.gain.value = S.volume;
-        S.gainNode.connect(S.audioCtx.destination);
+        if (!(window.OmnisAudio && window.OmnisAudio.attach(S.audioCtx, S.gainNode))) {
+          S.gainNode.connect(S.audioCtx.destination);
+        }
       }
     }
   }
@@ -346,7 +348,7 @@
       rx = -rx;
       var tmpT = lt; lt = rt; rt = tmpT;
     }
-    return {
+    var outInp = {
       buttons: mask >>> 0,
       lx: lx,
       ly: ly,
@@ -358,6 +360,7 @@
       ty: S.touchY,
       touchDown: (S.sys === "nds" || S.sys === "3ds" || S.sys === "gw") && S.touchDown
     };
+    return (window.OmnisGameplay && window.OmnisGameplay.filterInput) ? window.OmnisGameplay.filterInput(outInp) : outInp;
   }
 
   function pushAudio(pcm, frames) {
@@ -553,7 +556,13 @@
   }
 
   function setSpeed(mult) {
-    S.speed = Math.max(0.5, Math.min(4.0, Number(mult) || 1.0));
+    S.speed = Math.max(0.25, Math.min(4.0, Number(mult) || 1.0));
+  }
+
+  function stepOneFrame() {
+    if (!S.loaded) return;
+    stop();
+    stepOnce();
   }
 
   function matchBind(code) {
@@ -690,6 +699,7 @@
         return true;
       },
       start: start,
+      stepOneFrame: stepOneFrame,
       stop: function () {
         stop();
       },
