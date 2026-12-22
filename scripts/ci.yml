@@ -1,0 +1,42 @@
+name: Omnis CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check dist/app.js
+          for f in dist/js/*.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done
+
+      - name: Validate Tauri config JSON
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('src-tauri/tauri.conf.json','utf8')); console.log('tauri.conf.json OK')"
+          node -e "JSON.parse(require('fs').readFileSync('src-tauri/capabilities/default.json','utf8')); console.log('capabilities OK')"
+
+      - name: Zero-GPL Bundled Files Audit
+        run: |
+          BAD=$(find dist src-tauri -type f | grep -iE '(dolphin|melonds|azahar|ppsspp|flycast|mednafen|pcsx2|vita3k|rpcs3|shadps4|xemu|xbased|lazuli|_gpl)' || true)
+          if [ -n "$BAD" ]; then
+            echo "ERROR: Prohibited GPL files detected in repository:"
+            echo "$BAD"
+            exit 1
+          fi
+          echo "Zero-GPL audit PASSED"

@@ -2289,3 +2289,11 @@ html, body {
   border-radius: 4px;
   font-size: 12px;
 }
+
+.pill.pill-tag {
+  border-color: rgba(224, 12, 26, 0.42);
+  color: #ffb8c0;
+}
+.pill.pill-tag.active {
+  color: #ffffff;
+}

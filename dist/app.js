@@ -117,6 +117,7 @@
       palette: "crimson",
       scanlines: 0,
       volume: 100,
+      audioLatency: 60,
       speed: 1,
       res3d: 1,
       widescreen: false,
@@ -132,6 +133,7 @@
       padDevice: -1,
       deadzone: 12,
       favorite: false,
+      tags: [],
       playtimeSec: 0,
       lastPlayed: 0,
       cheats: [],
@@ -164,8 +166,14 @@
   let globalHotkeys = Object.assign({}, DEFAULT_HOTKEYS);
   let listeningGlobalHk = null;
   let discordRpcEnabled = true;
+  let pauseOnBlur = false;
+  let muteOnBlur = true;
+  let autoPausedByBlur = false;
+  let autoMutedByBlur = false;
   try { Object.assign(globalHotkeys, JSON.parse(localStorage.getItem("omnis.hotkeys.v1") || "{}")); } catch (e) {}
   try { const dr = localStorage.getItem("omnis.discordRpc"); if (dr !== null) discordRpcEnabled = dr !== "0"; } catch (e) {}
+  try { const pb = localStorage.getItem("omnis.pauseOnBlur"); if (pb !== null) pauseOnBlur = pb === "1"; } catch (e) {}
+  try { const mb = localStorage.getItem("omnis.muteOnBlur"); if (mb !== null) muteOnBlur = mb !== "0"; } catch (e) {}
   function saveHotkeys() { try { localStorage.setItem("omnis.hotkeys.v1", JSON.stringify(globalHotkeys)); } catch (e) {} }
   function updateDiscordPresence(gameObj) {
     if (!TAURI) return;
@@ -986,6 +994,7 @@
     if (drv) {
       if (drv.setPalette && spec && spec.hasPalette) drv.setPalette(cfg.palette);
       if (drv.setVolume) drv.setVolume(cfg.volume / 100);
+      if (drv.setAudioLatency) drv.setAudioLatency(cfg.audioLatency || 60);
       if (drv.setSpeed) drv.setSpeed(ffToggled ? Math.max(cfg.speed, 2) : cfg.speed);
       if (drv.setTurbo) drv.setTurbo({ a: !!cfg.turboA, b: !!cfg.turboB, hz: Number(cfg.turboHz) || 0 });
       if (drv.setDsLayout) drv.setDsLayout(cfg.dsLayout || "stacked");
@@ -1057,13 +1066,20 @@
     const wrap = $("sys-pills");
     wrap.innerHTML = "";
     const counts = {};
+    const tagCounts = {};
     let favCount = 0;
     for (const g of games) {
       counts[g.sys] = (counts[g.sys] || 0) + 1;
-      if (getGameCfg(g.path, g.sys).favorite) favCount++;
+      const gcfg = getGameCfg(g.path, g.sys);
+      if (gcfg.favorite) favCount++;
+      for (const rawT of (gcfg.tags || [])) {
+        const t = String(rawT || "").trim();
+        if (t) tagCounts[t] = (tagCounts[t] || 0) + 1;
+      }
     }
     const keys = Object.keys(counts).sort();
-    if (keys.length <= 1 && favCount === 0) { activeFilter = "all"; return; }
+    const tagKeys = Object.keys(tagCounts).sort((a, b) => a.localeCompare(b));
+    if (keys.length <= 1 && favCount === 0 && tagKeys.length === 0) { activeFilter = "all"; return; }
 
     const allBtn = document.createElement("button");
     allBtn.className = "pill" + (activeFilter === "all" ? " active" : "");
@@ -1077,6 +1093,15 @@
       fb.textContent = "\u2605 (" + favCount + ")";
       fb.addEventListener("click", () => { activeFilter = "__fav__"; renderSystemPills(); renderGames(); });
       wrap.appendChild(fb);
+    }
+
+    for (const t of tagKeys) {
+      const fk = "tag:" + t;
+      const tb = document.createElement("button");
+      tb.className = "pill pill-tag" + (activeFilter === fk ? " active" : "");
+      tb.textContent = "#" + t.toUpperCase() + " (" + tagCounts[t] + ")";
+      tb.addEventListener("click", () => { activeFilter = fk; renderSystemPills(); renderGames(); });
+      wrap.appendChild(tb);
     }
 
     for (const k of keys) {
@@ -1139,13 +1164,17 @@
 
     const q = searchQuery.trim().toLowerCase();
     const visible = games.filter((g) => {
+      const gcfg = getGameCfg(g.path, g.sys);
       if (activeFilter === "__fav__") {
-        if (!getGameCfg(g.path, g.sys).favorite) return false;
+        if (!gcfg.favorite) return false;
+      } else if (activeFilter.startsWith("tag:")) {
+        const want = activeFilter.slice(4);
+        if (!(gcfg.tags || []).some((t) => String(t).trim() === want)) return false;
       } else if (activeFilter !== "all" && g.sys !== activeFilter) {
         return false;
       }
       if (!q) return true;
-      const hay = (g.name + " " + displayTitleFor(g) + " " + g.sys).toLowerCase();
+      const hay = (g.name + " " + displayTitleFor(g) + " " + g.sys + " " + (gcfg.tags || []).join(" ")).toLowerCase();
       return hay.includes(q);
     });
     visible.sort((a, b) => {
@@ -1597,6 +1626,11 @@
     $("scanline-readout").textContent = cfg.scanlines + "%";
     $("set-volume").value = String(cfg.volume);
     $("vol-readout").textContent = cfg.volume + "%";
+    if ($("set-audio-latency")) {
+      const lat = cfg.audioLatency || 60;
+      $("set-audio-latency").value = String(lat);
+      if ($("latency-readout")) $("latency-readout").textContent = lat + " ms";
+    }
     $("set-speed").value = String(cfg.speed);
     $("set-bios-path").value = cfg.biosPath || "";
     $("set-deadzone").value = String(cfg.deadzone || 12);
@@ -1605,6 +1639,7 @@
     if ($("set-turbo-b")) $("set-turbo-b").checked = !!cfg.turboB;
     if ($("set-turbo-hz")) $("set-turbo-hz").value = String(cfg.turboHz || 0);
     $("set-custom-title").value = cfg.customTitle || "";
+    if ($("set-game-tags")) $("set-game-tags").value = (cfg.tags || []).join(", ");
     $("set-custom-image").value = cfg.customImage || "";
     if ($("set-patch-path")) $("set-patch-path").value = cfg.patchPath || "";
     const hb = $("gs-hash-box");
@@ -2064,6 +2099,19 @@
                 '<button class="btn-ghost btn-sm" id="btn-clear-art-cache">Clear Art Cache</button>' +
               '</div>' +
             '</div>' +
+            '<div class="data-card">' +
+              '<div class="data-card-title">Window Focus Behavior</div>' +
+              '<div class="data-card-sub">Automatically pause or mute when you Alt-Tab away from Omnis.</div>' +
+              '<div style="display:flex;flex-direction:column;gap:6px;">' +
+                '<label class="turbo-chk"><input type="checkbox" id="chk-mute-blur" class="ra-check"' + (muteOnBlur ? ' checked' : '') + '> Auto-Mute on Alt-Tab</label>' +
+                '<label class="turbo-chk"><input type="checkbox" id="chk-pause-blur" class="ra-check"' + (pauseOnBlur ? ' checked' : '') + '> Auto-Pause on Alt-Tab</label>' +
+              '</div>' +
+            '</div>' +
+            '<div class="data-card">' +
+              '<div class="data-card-title">System Diagnostics</div>' +
+              '<div class="data-card-sub">Copy version, installed cores, BIOS status, controllers &amp; cache info for bug reports.</div>' +
+              '<button class="btn-ghost btn-sm" id="btn-copy-diag">Copy Diagnostics</button>' +
+            '</div>' +
             '<div class="data-card" style="grid-column:1/-1;">' +
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
                 '<div class="data-card-title">Global Hotkeys</div>' +
@@ -2072,7 +2120,7 @@
               '<div class="hk-grid">' + hkRows + '</div>' +
             '</div>' +
             '<div class="data-card" style="grid-column:1/-1;">' +
-              '<div class="data-card-title">Omnis Software Updates (v1.5.0)</div>' +
+              '<div class="data-card-title">Omnis Software Updates (v1.6.0)</div>' +
               '<div class="data-card-sub" id="data-update-status">Check GitHub Releases and one-click download &amp; install new builds directly inside Omnis.</div>' +
               '<div class="cm-prog-wrap" id="upd-prog" hidden><div class="cm-prog-bar"><div class="cm-prog-fill" id="upd-fill"></div></div><div class="cm-prog-txt" id="upd-txt"></div></div>' +
               '<div class="data-card-btns">' +
@@ -2089,6 +2137,21 @@
           try { localStorage.setItem("omnis.discordRpc", discordRpcEnabled ? "1" : "0"); } catch (err) {}
           updateDiscordPresence(activeGame);
           showToast(discordRpcEnabled ? "Discord Rich Presence enabled" : "Discord Rich Presence disabled");
+        });
+        $("chk-mute-blur").addEventListener("change", (e) => {
+          muteOnBlur = !!e.target.checked;
+          try { localStorage.setItem("omnis.muteOnBlur", muteOnBlur ? "1" : "0"); } catch (err) {}
+        });
+        $("chk-pause-blur").addEventListener("change", (e) => {
+          pauseOnBlur = !!e.target.checked;
+          try { localStorage.setItem("omnis.pauseOnBlur", pauseOnBlur ? "1" : "0"); } catch (err) {}
+        });
+        $("btn-copy-diag").addEventListener("click", async () => {
+          const r = await api("get_diagnostics");
+          if (r && r.ok && r.report) {
+            if (navigator.clipboard) navigator.clipboard.writeText(r.report).catch(() => {});
+            showToast("Diagnostics copied to clipboard");
+          }
         });
         $("btn-clear-rom-cache").addEventListener("click", async () => {
           const r = await api("clear_temp_cache");
@@ -2471,6 +2534,9 @@
   if ($("set-autosave")) $("set-autosave").addEventListener("change", (e) => onEditGameSetting({ autoSave: !!e.target.checked }));
   $("set-scanlines").addEventListener("input", (e) => onEditGameSetting({ scanlines: Number(e.target.value) }));
   $("set-volume").addEventListener("input", (e) => onEditGameSetting({ volume: Number(e.target.value) }));
+  if ($("set-audio-latency")) {
+    $("set-audio-latency").addEventListener("input", (e) => onEditGameSetting({ audioLatency: Number(e.target.value) || 60 }));
+  }
   $("set-speed").addEventListener("change", (e) => onEditGameSetting({ speed: Number(e.target.value) }));
   $("set-bios-path").addEventListener("change", (e) => onEditGameSetting({ biosPath: e.target.value }));
   $("btn-pick-bios").addEventListener("click", async () => {
@@ -2478,6 +2544,25 @@
     if (p) onEditGameSetting({ biosPath: p });
   });
   $("set-custom-title").addEventListener("input", (e) => onEditGameSetting({ customTitle: e.target.value }));
+  if ($("set-game-tags")) {
+    $("set-game-tags").addEventListener("change", (e) => {
+      const tags = String(e.target.value || "").split(",").map((s) => s.trim()).filter(Boolean);
+      onEditGameSetting({ tags });
+      renderSystemPills();
+      renderGames();
+    });
+  }
+  if ($("btn-create-shortcut")) {
+    $("btn-create-shortcut").addEventListener("click", async () => {
+      if (!editingGame) return;
+      const res = await api("create_desktop_shortcut", {
+        gameName: displayTitleFor(editingGame),
+        romPath: editingGame.path,
+      });
+      if (res && res.ok) showToast("Desktop shortcut created!");
+      else showToast("Shortcut failed: " + ((res && res.error) || "error"));
+    });
+  }
   $("set-custom-image").addEventListener("change", (e) => onEditGameSetting({ customImage: e.target.value }));
   if ($("btn-pick-cover")) {
     $("btn-pick-cover").addEventListener("click", async () => {
@@ -2831,10 +2916,47 @@
     });
   }
 
+  /* ---------- Window Alt-Tab Auto-Pause & Auto-Mute ---------- */
+  window.addEventListener("blur", () => {
+    if (!activeGame || $("play").hidden) return;
+    const drv = activeDriver();
+    if (!drv) return;
+    if (pauseOnBlur && playing) {
+      drv.stop();
+      playing = false;
+      autoPausedByBlur = true;
+      updatePlayPauseBtn();
+    } else if (muteOnBlur && drv.setVolume) {
+      drv.setVolume(0);
+      autoMutedByBlur = true;
+    }
+  });
+  window.addEventListener("focus", () => {
+    if (!activeGame || $("play").hidden) { autoPausedByBlur = false; autoMutedByBlur = false; return; }
+    const drv = activeDriver();
+    if (!drv) return;
+    if (autoPausedByBlur) {
+      autoPausedByBlur = false;
+      if (!playing && !pauseOverlayOpen) {
+        drv.start();
+        playing = true;
+        updatePlayPauseBtn();
+      }
+    }
+    if (autoMutedByBlur) {
+      autoMutedByBlur = false;
+      const cfg = getGameCfg(activeGame.path, activeGame.sys);
+      if (drv.setVolume) drv.setVolume(cfg.volume / 100);
+    }
+  });
+
   /* ---------- Init ---------- */
   scanAll();
   updateDiscordPresence(null);
   if (TAURI) {
+    api("get_launch_rom").then((cliGame) => {
+      if (cliGame && cliGame.path && cliGame.sys) openGame(cliGame);
+    }).catch(() => {});
     setTimeout(async () => {
       try {
         const u = await api("check_updates");

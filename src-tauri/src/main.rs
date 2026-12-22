@@ -683,6 +683,96 @@ async fn discord_set_presence(enabled: bool, game: Option<String>, system: Optio
 }
 
 #[tauri::command]
+fn get_launch_rom() -> Option<Game> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static CONSUMED: AtomicBool = AtomicBool::new(false);
+    if CONSUMED.swap(true, Ordering::SeqCst) {
+        return None;
+    }
+    for arg in std::env::args().skip(1) {
+        if arg.starts_with('-') { continue; }
+        let p = Path::new(&arg);
+        if p.is_file() {
+            if let Some(sys) = detect_sys(&arg).map(|c| c.id) {
+                let mut name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                if name.to_lowercase().ends_with(".nkit") {
+                    name.truncate(name.len() - 5);
+                }
+                return Some(Game { name, path: arg, sys: sys.to_string() });
+            }
+        }
+    }
+    None
+}
+
+#[tauri::command]
+fn create_desktop_shortcut(game_name: String, rom_path: String) -> serde_json::Value {
+    let Ok(exe) = std::env::current_exe() else {
+        return serde_json::json!({ "ok": false, "error": "cannot resolve omnis.exe path" });
+    };
+    let home = std::env::var("USERPROFILE").unwrap_or_default();
+    let desktop = Path::new(&home).join("Desktop");
+    if !desktop.is_dir() {
+        return serde_json::json!({ "ok": false, "error": "Desktop folder not found" });
+    }
+    let clean: String = game_name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ' ' { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let title = if clean.is_empty() { "Omnis Game".to_string() } else { clean };
+    let lnk = desktop.join(format!("{title}.lnk"));
+    let esc_ps = |s: &str| s.replace('\'', "''");
+    let script = format!(
+        "$ws = New-Object -ComObject WScript.Shell; $sc = $ws.CreateShortcut('{}'); $sc.TargetPath = '{}'; $sc.Arguments = '\"{}\"'; $sc.WorkingDirectory = '{}'; $sc.IconLocation = '{},0'; $sc.Save()",
+        esc_ps(&lnk.to_string_lossy()),
+        esc_ps(&exe.to_string_lossy()),
+        esc_ps(&rom_path),
+        esc_ps(&exe.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default()),
+        esc_ps(&exe.to_string_lossy()),
+    );
+    match std::process::Command::new("powershell")
+        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+        .output()
+    {
+        Ok(o) if o.status.success() => serde_json::json!({ "ok": true, "path": lnk.to_string_lossy() }),
+        Ok(o) => serde_json::json!({ "ok": false, "error": String::from_utf8_lossy(&o.stderr).trim().to_string() }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
+    }
+}
+
+#[tauri::command]
+fn get_diagnostics() -> serde_json::Value {
+    let ver = env!("CARGO_PKG_VERSION");
+    let portable = core_manager::is_portable();
+    let data_dir = core_manager::app_data_root().to_string_lossy().into_owned();
+    let catalog = core_manager::catalog_status();
+    let installed: Vec<String> = catalog.iter().filter(|c| c.installed).map(|c| format!("{} ({})", c.name, c.license)).collect();
+    let bios = core_manager::bios_status_list();
+    let bios_ok = bios.iter().filter(|b| b.found).count();
+    let (cfiles, cbytes) = core_manager::cache_stats();
+    let pads = native_core::pad_list();
+    let pad_count = pads.as_array().map(|a| a.len()).unwrap_or(0);
+    let np = netplay::status();
+
+    let report = format!(
+        "Omnis Diagnostics\n=================\nVersion: v{ver}\nOS: {} ({})\nPortable Mode: {}\nData Dir: {data_dir}\nBundled Systems: 34 (100% Native Non-GPL)\nInstalled Runtime Cores ({}): {}\nBIOS Found: {bios_ok}/{}\nConnected Controllers: {pad_count}\nTemp ROM Cache: {cfiles} files ({:.1} MB)\nNetplay: {} (connected={})\n",
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        if portable { "Enabled" } else { "Disabled" },
+        installed.len(),
+        if installed.is_empty() { "None".to_string() } else { installed.join(", ") },
+        bios.len(),
+        (cbytes as f64) / (1024.0 * 1024.0),
+        np["role"].as_str().unwrap_or("off"),
+        np["connected"].as_bool().unwrap_or(false),
+    );
+    serde_json::json!({ "ok": true, "report": report })
+}
+
+#[tauri::command]
 fn native_reset() -> serde_json::Value {
     match native_core::reset() {
         Ok(_) => serde_json::json!({ "ok": true }),
@@ -1329,6 +1419,7 @@ fn main() {
             install_texture_pack, import_dropped_paths, pick_cover_image, check_updates, install_latest_update,
             netplay_host, netplay_join, netplay_disconnect, netplay_sync, netplay_status,
             pick_patch_file, rom_hashes, save_video_clip, open_clips_folder, cache_stats, clear_temp_cache, discord_set_presence,
+            get_launch_rom, create_desktop_shortcut, get_diagnostics,
             gamepad_poll, gamepad_list,
             ra_login, ra_logout, ra_set_options, ra_load_game, ra_unload_game, ra_poll_state, ra_get_achievements, ra_tick_ext_ram,
             pick_folder, scan_folder, quit, lookup

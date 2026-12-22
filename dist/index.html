@@ -222,6 +222,13 @@
           </div>
           <div class="setting-row">
             <div>
+              <div class="s-label">Audio Latency <strong id="latency-readout">60 ms</strong></div>
+              <div class="s-help">Lower for tighter audio response; raise slightly if 3D games crackle.</div>
+            </div>
+            <input type="range" id="set-audio-latency" class="s-range" min="30" max="120" step="5" value="60">
+          </div>
+          <div class="setting-row">
+            <div>
               <div class="s-label">Game Speed</div>
               <div class="s-help">Hold Fast-Forward anytime for instant boost.</div>
             </div>
@@ -429,6 +436,17 @@
           <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
             <div class="s-label">Custom Title</div>
             <input type="text" id="set-custom-title" class="s-input" placeholder="Leave blank to use automatic title">
+          </div>
+          <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div class="s-label">Collections / Playlists</div>
+            <input type="text" id="set-game-tags" class="s-input" placeholder="Comma-separated tags (e.g. RPG, Co-op, Completed)">
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="s-label">Quick-Launch Desktop Shortcut</div>
+              <div class="s-help">Create a Windows Desktop shortcut that boots straight into this game (also Steam-ready).</div>
+            </div>
+            <button class="btn-ghost btn-sm" id="btn-create-shortcut">Create Shortcut</button>
           </div>
           <div class="setting-row" style="flex-direction:column;align-items:stretch;gap:8px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">

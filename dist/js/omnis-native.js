@@ -232,6 +232,7 @@
     padRt: 0,
     binds: Object.assign({}, BIND_PROFILES.nds),
     volume: 1.0,
+    audioLatencySec: 0.06,
     speed: 1.0,
     ffHeld: false,
     capturingKey: false,
@@ -347,11 +348,12 @@
     var effSpeed = (S.ffHeld || S.padKeys.ff) ? Math.max(S.speed, 2.0) : S.speed;
     if (effSpeed > 1.25 && S.startSec > S.audioCtx.currentTime + 0.14) return;
     var sr = S.sampleRate || 48000;
+    var lat = S.audioLatencySec || AUDIO_LATENCY;
     var now = S.audioCtx.currentTime;
-    var plus = now + AUDIO_LATENCY;
+    var plus = now + lat;
     S.startSec = S.startSec || plus;
-    if (S.startSec < now - 0.05) S.startSec = plus;
-    if (S.startSec > now + 0.25) return;
+    if (S.startSec < now - 0.04) S.startSec = plus;
+    if (S.startSec > now + Math.max(0.22, lat * 3)) return;
 
     var buf = S.audioCtx.createBuffer(2, frames, sr);
     var c0 = buf.getChannelData(0), c1 = buf.getChannelData(1);
@@ -666,6 +668,10 @@
         }
       },
       setVolume: setVolume,
+      setAudioLatency: function (ms) {
+        var clamped = Math.max(30, Math.min(150, Number(ms) || 60));
+        S.audioLatencySec = clamped / 1000;
+      },
       setSpeed: setSpeed,
       setTurbo: function (opts) {
         S.turboA = !!(opts && opts.a);
