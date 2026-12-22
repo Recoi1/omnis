@@ -120,6 +120,9 @@
       speed: 1,
       res3d: 1,
       widescreen: false,
+      customTextures: false,
+      dsLayout: "stacked",
+      runAhead: 0,
       autoSave: sys !== "gc",
       turboA: false,
       turboB: false,
@@ -374,12 +377,39 @@
   /* ---------- Couch / Big-Picture Gamepad UI Navigation ---------- */
   let gpFocusIdx = -1;
   let gpPauseIdx = 0;
+  let gpModalIdx = 0;
   let gpNavPrevDir = 0;
   let gpNavRepeatAt = 0;
   let gpNavPrevBtns = 0;
 
   function clearGpFocus() {
-    document.querySelectorAll(".gp-focus").forEach((el) => el.classList.remove("gp-focus"));
+    document.querySelectorAll(".gp-focus, .modal-gp-focus").forEach((el) => {
+      el.classList.remove("gp-focus");
+      el.classList.remove("modal-gp-focus");
+    });
+  }
+
+  function getModalFocusables(modalEl) {
+    if (!modalEl || modalEl.hidden) return [];
+    const root = modalEl.id === "settings-modal"
+      ? (modalEl.querySelector(".spane:not([hidden])") || modalEl)
+      : (modalEl.querySelector("#modal-body") || modalEl);
+    return Array.from(root.querySelectorAll("button, select, input")).filter((el) => {
+      if (el.disabled || el.hidden) return false;
+      if (el.closest("[hidden]")) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+  }
+
+  function applyModalFocus(modalEl) {
+    const items = getModalFocusables(modalEl);
+    clearGpFocus();
+    if (!items.length) return null;
+    gpModalIdx = ((gpModalIdx % items.length) + items.length) % items.length;
+    items[gpModalIdx].classList.add("modal-gp-focus");
+    items[gpModalIdx].scrollIntoView({ block: "nearest", behavior: "smooth" });
+    return items[gpModalIdx];
   }
 
   function applyPauseFocus() {
@@ -415,8 +445,10 @@
     if (!st || !st.count) return;
     if (listeningPadBind || listeningBind) return;
     const inPause = pauseOverlayOpen && !$("play").hidden;
-    const inLib = !$("library").hidden && $("settings-modal").hidden && $("modal").hidden && $("ra-modal").hidden;
-    if (!inPause && !inLib) {
+    const inSettings = !$("settings-modal").hidden;
+    const inInfoModal = !$("modal").hidden;
+    const inLib = !$("library").hidden && !inSettings && !inInfoModal && $("ra-modal").hidden;
+    if (!inPause && !inLib && !inSettings && !inInfoModal) {
       gpNavPrevDir = 0;
       gpNavPrevBtns = st.buttons || 0;
       return;
@@ -443,6 +475,63 @@
 
     const newly = b & ~gpNavPrevBtns;
     gpNavPrevBtns = b;
+
+    if (inSettings || inInfoModal) {
+      const mEl = inSettings ? $("settings-modal") : $("modal");
+      if (newly & (1 << 5)) { // B / Circle -> Close Modal
+        if (inSettings) closeSettings();
+        else closeModal();
+        clearGpFocus();
+        return;
+      }
+      if (newly & ((1 << 8) | (1 << 9))) { // LB / RB -> Switch Modal Tabs
+        const tabSel = inSettings ? ".stab:not([hidden])" : ".cm-tab";
+        const tabs = Array.from(mEl.querySelectorAll(tabSel));
+        if (tabs.length > 1) {
+          const cur = Math.max(0, tabs.findIndex((t) => t.classList.contains("active")));
+          const delta = (newly & (1 << 9)) ? 1 : -1;
+          tabs[(cur + delta + tabs.length) % tabs.length].click();
+          gpModalIdx = 0;
+          requestAnimationFrame(() => applyModalFocus(mEl));
+        }
+        return;
+      }
+      if (fireDir === 1) { gpModalIdx--; applyModalFocus(mEl); return; }
+      if (fireDir === 2) { gpModalIdx++; applyModalFocus(mEl); return; }
+      if (fireDir === 3 || fireDir === 4) {
+        const curEl = applyModalFocus(mEl);
+        if (!curEl) return;
+        const delta = fireDir === 4 ? 1 : -1;
+        if (curEl.tagName === "INPUT" && curEl.type === "range") {
+          const step = Number(curEl.step) || 5;
+          const min = Number(curEl.min) || 0;
+          const max = Number(curEl.max) || 100;
+          curEl.value = String(Math.max(min, Math.min(max, Number(curEl.value) + delta * step)));
+          curEl.dispatchEvent(new Event("input", { bubbles: true }));
+        } else if (curEl.tagName === "SELECT" && curEl.options.length > 0) {
+          curEl.selectedIndex = (curEl.selectedIndex + delta + curEl.options.length) % curEl.options.length;
+          curEl.dispatchEvent(new Event("change", { bubbles: true }));
+        } else {
+          gpModalIdx += delta;
+          applyModalFocus(mEl);
+        }
+        return;
+      }
+      if (newly & (1 << 4)) { // A / Cross -> Activate or Toggle
+        const curEl = applyModalFocus(mEl);
+        if (!curEl) return;
+        if (curEl.tagName === "INPUT" && curEl.type === "checkbox") {
+          curEl.checked = !curEl.checked;
+          curEl.dispatchEvent(new Event("change", { bubbles: true }));
+        } else if (curEl.tagName === "SELECT") {
+          curEl.selectedIndex = (curEl.selectedIndex + 1) % curEl.options.length;
+          curEl.dispatchEvent(new Event("change", { bubbles: true }));
+        } else {
+          curEl.click();
+        }
+      }
+      return;
+    }
 
     if (inPause) {
       const btns = Array.from(document.querySelectorAll("#pause-overlay .pause-menu-btn")).filter((x) => !x.hidden);
@@ -740,7 +829,13 @@
       return;
     }
 
-    const aspect = (cfg.widescreen && spec && spec.has3D && activeGame.sys !== "3ds") ? (16 / 9) : spec.aspect;
+    let aspect = (cfg.widescreen && spec && spec.has3D && activeGame.sys !== "3ds") ? (16 / 9) : spec.aspect;
+    if (activeGame.sys === "nds" || activeGame.sys === "3ds") {
+      const dl = cfg.dsLayout || "stacked";
+      if (dl === "side") aspect = (spec.w * 2) / (spec.h / 2);
+      else if (dl === "hybrid") aspect = (spec.w * 3) / spec.h;
+      else aspect = spec.w / spec.h;
+    }
     let w = availW;
     let h = w / aspect;
     if (h > availH) { h = availH; w = h * aspect; }
@@ -759,6 +854,8 @@
       if (drv.setVolume) drv.setVolume(cfg.volume / 100);
       if (drv.setSpeed) drv.setSpeed(ffToggled ? Math.max(cfg.speed, 2) : cfg.speed);
       if (drv.setTurbo) drv.setTurbo({ a: !!cfg.turboA, b: !!cfg.turboB, hz: Number(cfg.turboHz) || 0 });
+      if (drv.setDsLayout) drv.setDsLayout(cfg.dsLayout || "stacked");
+      if (drv.setRunAhead) drv.setRunAhead(Number(cfg.runAhead) || 0);
       if (drv.setBinds) drv.setBinds(cfg.binds);
       if (drv.setPadBinds) drv.setPadBinds(cfg.padBinds);
     }
@@ -1208,7 +1305,9 @@
       ok = await drv.loadPath(g.path, {
         biosPath: cfg.biosPath || null,
         resScale: cfg.res3d || 1,
-        widescreen: !!cfg.widescreen
+        widescreen: !!cfg.widescreen,
+        customTextures: !!cfg.customTextures,
+        runAhead: Number(cfg.runAhead) || 0
       });
     } else {
       setStatus(sysCode(g.sys), "reading ROM from disk\u2026");
@@ -1334,8 +1433,12 @@
     $("tab-display").hidden = false;
     $("tab-controls").hidden = false;
     $("row-dmg-palette").hidden = !(spec && spec.hasPalette);
+    const FAST2D_SYS = new Set(["gb","gbc","nes","snes","gen","mcd","pce","ws","pcv2","ngp","neogeo","a26","a52","cv","msx","spec","sc3000","myvision"]);
     $("row-3d-res").hidden = !(spec && spec.has3D);
     $("row-3d-wide").hidden = !(spec && spec.has3D);
+    if ($("row-ds-layout")) $("row-ds-layout").hidden = !(editingGame.sys === "nds" || editingGame.sys === "3ds");
+    if ($("row-runahead")) $("row-runahead").hidden = !FAST2D_SYS.has(editingGame.sys);
+    if ($("row-hd-tex")) $("row-hd-tex").hidden = !(editingGame.sys === "gc" || editingGame.sys === "psp");
     $("row-bios-path").hidden = !(spec && spec.hasBios);
 
     $("set-scale").value = cfg.scale;
@@ -1344,6 +1447,9 @@
     $("set-palette").value = cfg.palette;
     $("set-res3d").value = String(cfg.res3d || 1);
     $("set-widescreen").checked = !!cfg.widescreen;
+    if ($("set-ds-layout")) $("set-ds-layout").value = cfg.dsLayout || "stacked";
+    if ($("set-runahead")) $("set-runahead").value = String(cfg.runAhead || 0);
+    if ($("set-custom-textures")) $("set-custom-textures").checked = !!cfg.customTextures;
     if ($("set-autosave")) $("set-autosave").checked = cfg.autoSave !== false;
     $("set-scanlines").value = String(cfg.scanlines);
     $("scanline-readout").textContent = cfg.scanlines + "%";
@@ -1755,11 +1861,12 @@
       }
 
       if (tab === "data") {
+        const portInfo = TAURI ? await api("portable_status") : { portable: false, data_dir: "%APPDATA%\\Omnis" };
         c.innerHTML =
           '<div class="data-tools-grid">' +
             '<div class="data-card">' +
               '<div class="data-card-title">Save Files &amp; States</div>' +
-              '<div class="data-card-sub">Browse battery saves (.sav), memory cards, and save states in %APPDATA%\\Omnis\\saves.</div>' +
+              '<div class="data-card-sub">Browse battery saves (.sav), memory cards, and save states in <code>' + esc(portInfo.data_dir || "") + '\\saves</code>.</div>' +
               '<button class="btn-ghost btn-sm" id="btn-data-saves">Open Saves Folder</button>' +
             '</div>' +
             '<div class="data-card">' +
@@ -1768,14 +1875,30 @@
               '<button class="btn-ghost btn-sm" id="btn-data-shots">Open Screenshots Folder</button>' +
             '</div>' +
             '<div class="data-card">' +
-              '<div class="data-card-title">One-Click Save Backup</div>' +
-              '<div class="data-card-sub">Bundle every battery save and save state into a single compressed .zip archive.</div>' +
-              '<button class="btn-primary btn-sm" id="btn-data-backup">Export All Saves (.zip)</button>' +
+              '<div class="data-card-title">Save Backup &amp; Restore</div>' +
+              '<div class="data-card-sub">Export every battery save and save state into a single .zip, or restore a backup onto any PC.</div>' +
+              '<div class="data-card-btns">' +
+                '<button class="btn-primary btn-sm" id="btn-data-backup">Export (.zip)</button>' +
+                '<button class="btn-ghost btn-sm" id="btn-data-restore">Import (.zip)</button>' +
+              '</div>' +
             '</div>' +
             '<div class="data-card">' +
-              '<div class="data-card-title">Omnis Software Updates</div>' +
-              '<div class="data-card-sub" id="data-update-status">Installed version: v1.3.0 &middot; Check GitHub Releases for newer builds.</div>' +
-              '<button class="btn-ghost btn-sm" id="btn-data-updates">Check for Updates</button>' +
+              '<div class="data-card-title">Portable Mode</div>' +
+              '<div class="data-card-sub" id="data-portable-sub">' +
+                (portInfo.portable
+                  ? 'Active — all cores, saves, BIOS &amp; screenshots live in <code>.\\OmnisData\\</code> next to omnis.exe.'
+                  : 'Standard — data stored in AppData &amp; Documents. Enable Portable Mode for USB drives.') +
+              '</div>' +
+              '<button class="btn-ghost btn-sm" id="btn-data-portable">' + (portInfo.portable ? 'Disable Portable Mode' : 'Enable Portable Mode') + '</button>' +
+            '</div>' +
+            '<div class="data-card" style="grid-column:1/-1;">' +
+              '<div class="data-card-title">Omnis Software Updates (v1.4.0)</div>' +
+              '<div class="data-card-sub" id="data-update-status">Check GitHub Releases and one-click download &amp; install new builds directly inside Omnis.</div>' +
+              '<div class="cm-prog-wrap" id="upd-prog" hidden><div class="cm-prog-bar"><div class="cm-prog-fill" id="upd-fill"></div></div><div class="cm-prog-txt" id="upd-txt"></div></div>' +
+              '<div class="data-card-btns">' +
+                '<button class="btn-ghost btn-sm" id="btn-data-updates">Check for Updates</button>' +
+                '<button class="btn-primary btn-sm" id="btn-data-install-upd" hidden>Download &amp; Install Update</button>' +
+              '</div>' +
             '</div>' +
           '</div>';
         $("btn-data-saves").addEventListener("click", () => api("open_saves_folder"));
@@ -1786,29 +1909,72 @@
           btn.textContent = "Exporting\u2026";
           const res = await api("backup_all_saves");
           btn.disabled = false;
-          btn.textContent = "Export All Saves (.zip)";
+          btn.textContent = "Export (.zip)";
           if (res && res.ok) {
             const kb = Math.max(1, Math.round((res.bytes || 0) / 1024));
-            showToast("Backed up " + (res.count || 0) + " save files (" + kb + " KB)");
+            showToast("Exported " + (res.count || 0) + " save files (" + kb + " KB)");
           } else if (res && !res.cancelled) {
             showToast("Backup failed: " + (res.error || "error"));
+          }
+        });
+        $("btn-data-restore").addEventListener("click", async () => {
+          const btn = $("btn-data-restore");
+          btn.disabled = true;
+          btn.textContent = "Restoring\u2026";
+          const res = await api("restore_all_saves");
+          btn.disabled = false;
+          btn.textContent = "Import (.zip)";
+          if (res && res.ok) {
+            const kb = Math.max(1, Math.round((res.bytes || 0) / 1024));
+            showToast("Restored " + (res.count || 0) + " save files (" + kb + " KB)");
+          } else if (res && !res.cancelled) {
+            showToast("Restore failed: " + (res.error || "error"));
+          }
+        });
+        $("btn-data-portable").addEventListener("click", async () => {
+          const res = await api("toggle_portable_mode");
+          if (res && res.ok) {
+            showToast(res.portable ? "Portable Mode enabled (.\\OmnisData)" : "Portable Mode disabled");
+            render();
+          } else if (res && res.error) {
+            showToast(res.error);
           }
         });
         $("btn-data-updates").addEventListener("click", async () => {
           const st = $("data-update-status");
           const btn = $("btn-data-updates");
+          const instBtn = $("btn-data-install-upd");
           btn.disabled = true;
           st.textContent = "Checking GitHub Releases\u2026";
           const res = await api("check_updates");
           btn.disabled = false;
           if (res && res.ok) {
             if (res.update_available) {
-              st.innerHTML = 'Update available: <strong>' + esc(res.latest) + '</strong> &middot; <a href="' + esc(res.url) + '" target="_blank" rel="noopener" style="color:var(--accent-bright);">Download Release</a>';
+              st.innerHTML = 'Update available: <strong>' + esc(res.latest) + '</strong> &middot; Ready for one-click install!';
+              if (instBtn) instBtn.hidden = false;
             } else {
-              st.textContent = "You're up to date! (v" + (res.current || "1.3.0") + ")";
+              st.textContent = "You're up to date! (v" + (res.current || "1.4.0") + ")";
+              if (instBtn) instBtn.hidden = true;
             }
           } else {
             st.textContent = "Could not check updates: " + ((res && res.error) || "offline");
+          }
+        });
+        $("btn-data-install-upd").addEventListener("click", async () => {
+          const btn = $("btn-data-install-upd");
+          const prog = $("upd-prog");
+          const fill = $("upd-fill");
+          const txt = $("upd-txt");
+          btn.disabled = true;
+          btn.textContent = "Downloading\u2026";
+          if (prog) prog.hidden = false;
+          const stopPoll = startDownloadProgressPoller("omnis_update", fill, txt);
+          const res = await api("install_latest_update");
+          stopPoll();
+          if (!res || !res.ok) {
+            btn.disabled = false;
+            btn.textContent = "Retry Install";
+            if (txt) txt.textContent = "Update failed: " + ((res && res.error) || "network error");
           }
         });
         return;
@@ -1943,6 +2109,81 @@
     await render();
   }
 
+  async function showNetplayModal() {
+    openModal(
+      "NETPLAY (LAN / DIRECT IP)",
+      '<div id="np-content">Loading\u2026</div>'
+    );
+    async function renderNp() {
+      const st = TAURI ? await api("netplay_status") : { role: "off", connected: false };
+      const wrap = $("np-content");
+      if (!wrap) return;
+      const live = !!st.connected;
+      const pillTxt = st.role === "off" ? "OFFLINE" : (live ? (st.role.toUpperCase() + " CONNECTED") : "WAITING FOR P2");
+      wrap.innerHTML =
+        '<div class="netplay-status-box">' +
+          '<div>' +
+            '<div class="s-label">' + (st.role === "host" ? ("Hosting at " + esc(st.local_addr || "")) : st.role === "client" ? ("Joined " + esc(st.peer_addr || "")) : "Play 2-Player Games Together") + '</div>' +
+            '<div class="s-help">' + (live ? ("Peer: " + esc(st.peer_addr || "") + " \u00B7 " + (st.frames || 0) + " frames synced") : "Launch the same ROM on both PCs, then Host or Join over LAN / ZeroTier / Tailscale / Port Forward.") + '</div>' +
+          '</div>' +
+          '<span class="netplay-pill' + (live ? ' live' : '') + '">' + pillTxt + '</span>' +
+        '</div>' +
+        '<div class="data-tools-grid">' +
+          '<div class="data-card">' +
+            '<div class="data-card-title">Host Room (Player 1)</div>' +
+            '<div class="data-card-sub">Opens TCP port 55435 and automatically syncs your game state when Player 2 connects.</div>' +
+            '<div class="netplay-row">' +
+              '<input type="number" id="np-port" class="s-input" value="55435" style="width:96px;">' +
+              '<button class="btn-primary btn-sm" id="np-btn-host">Start Host</button>' +
+              (st.role === "host" && live ? '<button class="btn-ghost btn-sm" id="np-btn-sync">Sync State</button>' : '') +
+            '</div>' +
+          '</div>' +
+          '<div class="data-card">' +
+            '<div class="data-card-title">Join Room (Player 2)</div>' +
+            '<div class="data-card-sub">Connect to a friend\'s Host address (e.g. <code>192.168.1.42:55435</code>).</div>' +
+            '<div class="netplay-row">' +
+              '<input type="text" id="np-addr" class="s-input" placeholder="192.168.1.10:55435" style="flex:1;">' +
+              '<button class="btn-primary btn-sm" id="np-btn-join">Join</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        (st.role !== "off" ? '<div class="s-actions" style="margin-top:14px;"><button class="btn-ghost btn-sm" id="np-btn-disc">Disconnect Netplay</button></div>' : '');
+
+      $("np-btn-host").addEventListener("click", async () => {
+        const port = Number($("np-port").value) || 55435;
+        const r = await api("netplay_host", { port });
+        if (r && r.ok) {
+          showToast("Hosting Netplay at " + r.local_addr);
+          renderNp();
+        } else {
+          showToast("Host failed: " + ((r && r.error) || "error"));
+        }
+      });
+      $("np-btn-join").addEventListener("click", async () => {
+        const addr = ($("np-addr").value || "").trim();
+        const r = await api("netplay_join", { addr });
+        if (r && r.ok) {
+          showToast("Connected to " + r.peer_addr);
+          renderNp();
+        } else {
+          showToast("Join failed: " + ((r && r.error) || "error"));
+        }
+      });
+      const syncBtn = $("np-btn-sync");
+      if (syncBtn) syncBtn.addEventListener("click", async () => {
+        const r = await api("netplay_sync");
+        showToast(r && r.ok ? "State snapshot sent to Player 2" : "Connect a peer first");
+      });
+      const discBtn = $("np-btn-disc");
+      if (discBtn) discBtn.addEventListener("click", async () => {
+        await api("netplay_disconnect");
+        showToast("Netplay disconnected");
+        renderNp();
+      });
+    }
+    await renderNp();
+  }
+
   /* ---------- Status Bar ---------- */
   function setStatus(mid, status) {
     const el = $("stat-status");
@@ -1978,6 +2219,7 @@
         case "fullscreen": toggleFullscreen(); break;
         case "folders": showFoldersModal(); break;
         case "systems": await showSystemsModal(); break;
+        case "netplay": await showNetplayModal(); break;
         case "ra-account":
           if (window.OmnisRA) {
             if (activeGame && window.OmnisRA.isLoggedIn()) window.OmnisRA.toggleDrawer();
@@ -1997,6 +2239,21 @@
   $("set-palette").addEventListener("change", (e) => onEditGameSetting({ palette: e.target.value }));
   $("set-res3d").addEventListener("change", (e) => onEditGameSetting({ res3d: Number(e.target.value) || 1 }));
   $("set-widescreen").addEventListener("change", (e) => onEditGameSetting({ widescreen: !!e.target.checked }));
+  if ($("set-ds-layout")) $("set-ds-layout").addEventListener("change", (e) => onEditGameSetting({ dsLayout: e.target.value || "stacked" }));
+  if ($("set-runahead")) $("set-runahead").addEventListener("change", (e) => onEditGameSetting({ runAhead: Number(e.target.value) || 0 }));
+  if ($("set-custom-textures")) $("set-custom-textures").addEventListener("change", (e) => onEditGameSetting({ customTextures: !!e.target.checked }));
+  if ($("btn-install-tex")) {
+    $("btn-install-tex").addEventListener("click", async () => {
+      if (!editingGame) return;
+      const res = await api("install_texture_pack", { sys: editingGame.sys });
+      if (res && res.ok) {
+        onEditGameSetting({ customTextures: true });
+        showToast("Installed " + (res.count || 0) + " HD textures!");
+      } else if (res && !res.cancelled) {
+        showToast("Texture pack error: " + (res.error || "failed"));
+      }
+    });
+  }
   if ($("set-autosave")) $("set-autosave").addEventListener("change", (e) => onEditGameSetting({ autoSave: !!e.target.checked }));
   $("set-scanlines").addEventListener("input", (e) => onEditGameSetting({ scanlines: Number(e.target.value) }));
   $("set-volume").addEventListener("input", (e) => onEditGameSetting({ volume: Number(e.target.value) }));
@@ -2230,6 +2487,17 @@
       return;
     }
     if (e.key === "F5" && activeGame && !$("play").hidden) { e.preventDefault(); saveStateSlot(activeSaveSlot); return; }
+    if (e.key === "F6" && activeGame && !$("play").hidden && (activeGame.sys === "nds" || activeGame.sys === "3ds")) {
+      e.preventDefault();
+      const order = ["stacked", "side", "hybrid", "swap"];
+      const labels = { stacked: "Stacked", side: "Side-by-Side", hybrid: "Hybrid", swap: "Swapped" };
+      const cur = getGameCfg(activeGame.path, activeGame.sys).dsLayout || "stacked";
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      updateGameCfg(activeGame.path, activeGame.sys, { dsLayout: next });
+      applyActiveGameSettings();
+      showToast("Screen Layout: " + labels[next]);
+      return;
+    }
     if (e.key === "F8" && activeGame && !$("play").hidden) { e.preventDefault(); loadStateSlot(activeSaveSlot); return; }
     if (e.key === "F9" && activeGame && !$("play").hidden) { e.preventDefault(); toggleFpsHud(); return; }
     if (e.key === "F12" && activeGame && !$("play").hidden) { e.preventDefault(); takeScreenshot(); return; }
@@ -2249,6 +2517,35 @@
       }
     }
   });
+
+  /* ---------- Drag-and-Drop ROMs, Folders & BIOS Auto-Importer ---------- */
+  if (TAURI && window.__TAURI__.event && window.__TAURI__.event.listen) {
+    const ov = $("drop-overlay");
+    window.__TAURI__.event.listen("tauri://drag-enter", () => { if (ov) ov.hidden = false; });
+    window.__TAURI__.event.listen("tauri://drag-leave", () => { if (ov) ov.hidden = true; });
+    window.__TAURI__.event.listen("tauri://drag-drop", async (ev) => {
+      if (ov) ov.hidden = true;
+      const paths = (ev && ev.payload && Array.isArray(ev.payload.paths)) ? ev.payload.paths : [];
+      if (!paths.length) return;
+      const res = await api("import_dropped_paths", { paths });
+      const items = (res && Array.isArray(res.items)) ? res.items : [];
+      let addedFolders = false;
+      let biosImported = 0;
+      let launchGame = null;
+      for (const it of items) {
+        if (it.kind === "bios") {
+          biosImported++;
+        } else if (it.kind === "folder" && it.path) {
+          if (!folders.includes(it.path)) { folders.push(it.path); addedFolders = true; }
+        } else if (it.kind === "rom" && it.game) {
+          if (!launchGame) launchGame = it.game;
+        }
+      }
+      if (biosImported > 0) showToast("Imported " + biosImported + " BIOS file(s) into BIOS folder!");
+      if (addedFolders) { saveFolders(); await scanAll(); showToast("Added dropped ROM folder"); }
+      if (launchGame && !addedFolders) { await openGame(launchGame); }
+    });
+  }
 
   /* ---------- Init ---------- */
   scanAll();

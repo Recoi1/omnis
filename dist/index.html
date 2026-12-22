@@ -24,6 +24,7 @@
     <button class="hdr-btn" data-act="load-rom" title="Open a single ROM file">Open ROM</button>
     <button class="hdr-btn" data-act="folders" id="btn-hdr-folders" title="Manage watched ROM folders">Folders</button>
     <button class="hdr-btn" data-act="systems" title="View built-in systems &amp; Core Downloader">Cores</button>
+    <button class="hdr-btn" data-act="netplay" id="btn-hdr-netplay" title="Host or join LAN / Direct-IP Netplay">Netplay</button>
   </nav>
 
   <div class="menu-right">
@@ -103,6 +104,7 @@
       <button id="btn-play-pause" class="btn-primary btn-sm">Pause</button>
       <button id="btn-reset" class="btn-ghost btn-sm">Reset</button>
       <button id="btn-ff" class="btn-ghost btn-sm" title="Toggle 2x speed (or hold Tab)">2x</button>
+      <button id="btn-netplay-play" class="btn-ghost btn-sm" data-act="netplay" title="LAN / Direct-IP Netplay">Netplay</button>
       <button id="btn-ra-drawer" class="btn-ghost btn-sm" title="RetroAchievements">&#127942;</button>
       <button id="btn-game-settings" class="btn-ghost btn-sm" data-act="game-settings">&#9881; Settings</button>
       <button id="btn-fullscreen" class="btn-ghost btn-sm" data-act="fullscreen" title="Fullscreen (F11)">&#9974;</button>
@@ -277,6 +279,39 @@
             </div>
             <input type="checkbox" id="set-widescreen" class="ra-check">
           </div>
+          <div class="setting-row" id="row-ds-layout" hidden>
+            <div>
+              <div class="s-label">Dual-Screen Layout</div>
+              <div class="s-help">Choose DS/3DS screen arrangement (press F6 in-game to cycle).</div>
+            </div>
+            <select id="set-ds-layout" class="s-select">
+              <option value="stacked">Stacked (Top / Bottom)</option>
+              <option value="side">Side-by-Side</option>
+              <option value="hybrid">Hybrid (Large Top + Mini Bottom)</option>
+              <option value="swap">Swapped (Bottom on Top)</option>
+            </select>
+          </div>
+          <div class="setting-row" id="row-runahead" hidden>
+            <div>
+              <div class="s-label">Run-Ahead Latency Reduction</div>
+              <div class="s-help">Eliminates 1–2 frames of internal game lag on 2D retro systems.</div>
+            </div>
+            <select id="set-runahead" class="s-select">
+              <option value="0">Off (Default)</option>
+              <option value="1">1 Frame (Snappy)</option>
+              <option value="2">2 Frames (Ultra-Low Latency)</option>
+            </select>
+          </div>
+          <div class="setting-row" id="row-hd-tex" hidden>
+            <div>
+              <div class="s-label">HD Texture Packs</div>
+              <div class="s-help">Load custom high-resolution textures (Dolphin / PPSSPP).</div>
+            </div>
+            <div class="turbo-controls">
+              <label class="turbo-chk"><input type="checkbox" id="set-custom-textures" class="ra-check"> Enable</label>
+              <button class="btn-ghost btn-sm" id="btn-install-tex">Install Pack (.zip)&#8230;</button>
+            </div>
+          </div>
           <div class="setting-row">
             <div>
               <div class="s-label">Auto-Save &amp; Instant Resume</div>
@@ -369,9 +404,9 @@
           </div>
         </section>
 
-        <!-- Tab 3: Cheats (Action Replay / Gecko / GameShark — Libretro Cores) -->
+        <!-- Tab 3: Cheats (Native ares/SkyEmu + Libretro Cores) -->
         <section class="spane" data-spane="cheats" hidden>
-          <p class="s-banner">Add Action Replay, Gecko, or GameShark codes for this game (supported on Dolphin, PPSSPP, Azahar, Flycast, Beetle Saturn, melonDS, mGBA &amp; SameBoy).</p>
+          <p class="s-banner">Add GameShark, Action Replay, Gecko, or raw RAM patch codes (<code>ADDR:VAL</code> or 8-digit hex). Supported on bundled <strong>ares</strong> &amp; <strong>SkyEmu</strong> cores as well as Dolphin, PPSSPP, Azahar, Flycast, Beetle Saturn, melonDS, mGBA &amp; SameBoy.</p>
           <div class="cheat-add-row">
             <input type="text" id="cheat-name-in" class="s-input" placeholder="Cheat name (e.g. Infinite Lives)" style="flex:1;">
             <input type="text" id="cheat-code-in" class="s-input" placeholder="Code (e.g. 04123456 00000063)" style="flex:1.4;">
@@ -472,6 +507,15 @@
   </div>
 </div>
 
+<!-- Drag-and-Drop Overlay -->
+<div class="drop-overlay" id="drop-overlay" hidden>
+  <div class="drop-card">
+    <div class="drop-kicker">DROP TO IMPORT</div>
+    <div class="drop-title">Drop ROMs, Folders, or BIOS Files</div>
+    <div class="drop-sub">BIOS files copy straight into your BIOS folder &middot; ROMs launch immediately</div>
+  </div>
+</div>
+
 <!-- Minimal Clean Status Bar -->
 <footer class="statusbar" id="statusbar">
   <span class="stat" id="stat-status">Ready</span>
@@ -481,14 +525,8 @@
   </div>
 </footer>
 
-<script src="js/gb/binjgb.js"></script>
-<script src="js/nes/binjnes.js"></script>
-<script src="js/snes/lakesnes.js"></script>
 <script src="js/omnis-gamepad.js"></script>
 <script src="js/omnis-ctrl-map.js"></script>
-<script src="js/omnis-gb.js"></script>
-<script src="js/omnis-nes.js"></script>
-<script src="js/omnis-snes.js"></script>
 <script src="js/omnis-native.js"></script>
 <script src="js/omnis-ra.js"></script>
 <script src="app.js"></script>

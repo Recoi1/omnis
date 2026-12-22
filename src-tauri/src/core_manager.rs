@@ -403,7 +403,37 @@ pub const CORE_CATALOG: &[CoreSpec] = &[
     },
 ];
 
+pub fn portable_marker_path() -> Option<PathBuf> {
+    std::env::current_exe().ok()?.parent().map(|d| d.join("portable.txt"))
+}
+
+pub fn is_portable() -> bool {
+    portable_marker_path().map(|p| p.is_file()).unwrap_or(false)
+}
+
+pub fn toggle_portable_mode() -> Result<bool, String> {
+    let marker = portable_marker_path().ok_or_else(|| "cannot locate executable folder".to_string())?;
+    if marker.is_file() {
+        fs::remove_file(&marker).map_err(|e| e.to_string())?;
+        Ok(false)
+    } else {
+        fs::write(&marker, "Omnis Portable Mode — data is stored in .\\OmnisData\\\r\n").map_err(|e| e.to_string())?;
+        let data_dir = marker.parent().unwrap().join("OmnisData");
+        let _ = fs::create_dir_all(&data_dir);
+        Ok(true)
+    }
+}
+
 pub fn app_data_root() -> PathBuf {
+    if let Some(marker) = portable_marker_path() {
+        if marker.is_file() {
+            if let Some(dir) = marker.parent() {
+                let d = dir.join("OmnisData");
+                let _ = fs::create_dir_all(&d);
+                return d;
+            }
+        }
+    }
     let base = std::env::var("APPDATA")
         .or_else(|_| std::env::var("USERPROFILE").map(|u| format!("{u}\\AppData\\Roaming")))
         .unwrap_or_else(|_| ".".to_string());
@@ -984,6 +1014,11 @@ pub fn resolve_zipped_rom(rom_path: &str, sys: &str, known_exts: &[&str]) -> Res
 }
 
 pub fn screenshots_dir() -> PathBuf {
+    if is_portable() {
+        let d = app_data_root().join("screenshots");
+        let _ = fs::create_dir_all(&d);
+        return d;
+    }
     let home = std::env::var("USERPROFILE").unwrap_or_default();
     let d = Path::new(&home).join("Documents").join("Omnis").join("screenshots");
     let _ = fs::create_dir_all(&d);
@@ -1001,6 +1036,11 @@ pub struct BiosStatusItem {
 }
 
 pub fn bios_folder_path() -> PathBuf {
+    if is_portable() {
+        let d = app_data_root().join("bios");
+        let _ = fs::create_dir_all(&d);
+        return d;
+    }
     let home = std::env::var("USERPROFILE").unwrap_or_default();
     let d = Path::new(&home).join("Documents").join("Omnis").join("bios");
     let _ = fs::create_dir_all(&d);
@@ -1084,6 +1124,120 @@ pub fn backup_all_saves(dest_zip: &Path) -> Result<(usize, u64), String> {
     Ok((count, total_bytes))
 }
 
+pub fn restore_saves_backup(src_zip: &Path) -> Result<(usize, u64), String> {
+    let dir = saves_dir();
+    let f = File::open(src_zip).map_err(|e| e.to_string())?;
+    let mut arc = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
+    let mut count = 0usize;
+    let mut total_bytes = 0u64;
+    for i in 0..arc.len() {
+        let mut entry = arc.by_index(i).map_err(|e| e.to_string())?;
+        if entry.is_dir() { continue; }
+        let Some(fname) = Path::new(entry.name()).file_name() else { continue; };
+        let fname_s = fname.to_string_lossy();
+        if fname_s.contains("..") || fname_s.contains('/') || fname_s.contains('\\') { continue; }
+        let dst = dir.join(&*fname_s);
+        let mut out = File::create(&dst).map_err(|e| e.to_string())?;
+        let n = io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+        count += 1;
+        total_bytes += n;
+    }
+    Ok((count, total_bytes))
+}
+
+pub fn is_known_bios_filename(fname_lower: &str) -> bool {
+    const KNOWN: &[&str] = &[
+        "scph5501.bin", "scph1001.bin", "scph5500.bin", "scph5502.bin", "scph7001.bin", "psxonpsp660.bin", "ps1_rom.bin",
+        "5200.rom", "atari5200.rom", "5200.bin",
+        "coleco.rom", "colecovision.rom", "coleco.bin",
+        "msx.rom", "cbios_main_msx1.rom", "msx1.rom", "msx2.rom",
+        "aes.zip", "neogeo.zip",
+        "ngpc.rom", "ngp.rom", "ngpc_bios.rom", "ngp_bios.rom",
+        "lynxboot.img", "lynx.rom",
+        "o2rom.bin", "c52.bin", "g7400.bin", "jopac.bin",
+        "bios_cd_u.bin", "us_scd1_9210.bin", "us_scd2_9306.bin", "bios_cd_e.bin", "bios_cd_j.bin",
+        "sega_101.bin", "mpr-17933.bin", "saturn_bios.bin",
+        "c64.rom", "kernal.rom", "kernal",
+        "7800.rom", "7800 bios (u).rom", "a7800.rom",
+        "bios.min", "pokemini.rom",
+        "cpc6128.rom", "cpc464.rom", "cpc_os.rom",
+        "vic20.rom", "vic20_kernal.rom",
+    ];
+    KNOWN.contains(&fname_lower)
+}
+
+pub fn import_bios_file(src: &Path) -> Result<String, String> {
+    let fname = src.file_name().ok_or_else(|| "invalid BIOS filename".to_string())?;
+    let dst = bios_folder_path().join(fname);
+    fs::copy(src, &dst).map_err(|e| e.to_string())?;
+    Ok(dst.to_string_lossy().into_owned())
+}
+
+pub fn install_texture_pack(sys: &str, zip_path: &Path) -> Result<(usize, String), String> {
+    let base = match sys {
+        "gc" => system_dir().join("dolphin-emu").join("Load").join("Textures"),
+        "psp" => system_dir().join("PPSSPP").join("PSP").join("TEXTURES"),
+        _ => return Err("HD Texture Packs are supported for GameCube/Wii (Dolphin) and PSP (PPSSPP)".into()),
+    };
+    fs::create_dir_all(&base).map_err(|e| e.to_string())?;
+    let f = File::open(zip_path).map_err(|e| e.to_string())?;
+    let mut arc = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
+    let mut count = 0usize;
+    for i in 0..arc.len() {
+        let mut entry = arc.by_index(i).map_err(|e| e.to_string())?;
+        if entry.is_dir() { continue; }
+        let Some(rel) = entry.enclosed_name().map(|p| p.to_path_buf()) else { continue; };
+        let dst = base.join(&rel);
+        if let Some(parent) = dst.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let mut out = File::create(&dst).map_err(|e| e.to_string())?;
+        io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+        count += 1;
+    }
+    Ok((count, base.to_string_lossy().into_owned()))
+}
+
+pub fn download_and_run_update() -> Result<String, String> {
+    let url = "https://api.github.com/repos/Recoi1/omnis/releases/latest";
+    let v: serde_json::Value = ureq::get(url)
+        .set("User-Agent", "Omnis-Updater/1.4")
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| format!("failed to contact GitHub: {e}"))?
+        .into_json()
+        .map_err(|e| e.to_string())?;
+    let assets = v["assets"].as_array().ok_or_else(|| "no release assets found".to_string())?;
+    let asset = assets
+        .iter()
+        .find(|a| a["name"].as_str().map(|n| n.to_lowercase().ends_with("-setup.exe")).unwrap_or(false))
+        .ok_or_else(|| "no Windows installer found in latest release".to_string())?;
+    let dl_url = asset["browser_download_url"].as_str().ok_or_else(|| "missing installer URL".to_string())?;
+    let fname = asset["name"].as_str().unwrap_or("Omnis-Update-setup.exe");
+    let dst = std::env::temp_dir().join(fname);
+    set_dl_progress(true, "omnis_update", "Downloading Omnis update…", 0, 0);
+    let resp = ureq::get(dl_url)
+        .set("User-Agent", "Omnis-Updater/1.4")
+        .call()
+        .map_err(|e| { set_dl_progress(false, "", "", 0, 0); format!("download error: {e}") })?;
+    let total = resp.header("Content-Length").and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    let mut reader = resp.into_reader();
+    let mut out = File::create(&dst).map_err(|e| { set_dl_progress(false, "", "", 0, 0); e.to_string() })?;
+    let mut buf = [0u8; 65536];
+    let mut done = 0u64;
+    loop {
+        let n = reader.read(&mut buf).map_err(|e| { set_dl_progress(false, "", "", 0, 0); e.to_string() })?;
+        if n == 0 { break; }
+        out.write_all(&buf[..n]).map_err(|e| { set_dl_progress(false, "", "", 0, 0); e.to_string() })?;
+        done += n as u64;
+        set_dl_progress(true, "omnis_update", "Downloading Omnis update…", done, total);
+    }
+    drop(out);
+    set_dl_progress(false, "", "", 0, 0);
+    Command::new(&dst).spawn().map_err(|e| format!("failed to launch installer: {e}"))?;
+    Ok(dst.to_string_lossy().into_owned())
+}
+
 fn parse_semver_tuple(v: &str) -> (u32, u32, u32) {
     let clean = v.trim().trim_start_matches(['v', 'V']);
     let mut it = clean.split('.');
@@ -1161,7 +1315,7 @@ mod tests {
         rom[0x150..0x150 + prog.len()].copy_from_slice(&prog);
         fs::write(&rom_path, &rom).expect("write test gb rom");
 
-        let sr = crate::native_core::load("gb".to_string(), rom_path.to_string_lossy().into_owned(), None, 1, false)
+        let sr = crate::native_core::load("gb".to_string(), rom_path.to_string_lossy().into_owned(), None, 1, false, false, 0)
             .expect("load sameboy through omnis_load_libretro");
         assert!(sr >= 22050, "unexpected sample rate {sr}");
 

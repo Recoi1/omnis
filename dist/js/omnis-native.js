@@ -246,6 +246,12 @@
     turboB: false,
     turboHz: 0,
     turboTick: 0,
+    dsLayout: "stacked",
+    dsSrcCanvas: null,
+    dsSrcCtx: null,
+    dsSrcImg: null,
+    dsSrcW: 0,
+    dsSrcH: 0,
     lastError: ""
   };
 
@@ -364,16 +370,55 @@
     var w = hdr[0], h = hdr[1], af = hdr[2];
     var fbBytes = w * h * 4;
     if (w > 0 && h > 0 && 16 + fbBytes <= buf.byteLength) {
-      if (S.w !== w || S.h !== h || !S.img) {
-        S.w = w; S.h = h;
-        S.canvas.width = w;
-        S.canvas.height = h;
-        S.g2d = S.canvas.getContext("2d");
-        S.img = S.g2d.createImageData(w, h);
-      }
       var fb = new Uint8Array(buf, 16, fbBytes);
-      S.img.data.set(fb);
-      S.g2d.putImageData(S.img, 0, 0);
+      var isDual = (S.sys === "nds" || S.sys === "3ds") && S.dsLayout && S.dsLayout !== "stacked" && h >= 2;
+      if (isDual) {
+        if (!S.dsSrcCanvas) {
+          S.dsSrcCanvas = document.createElement("canvas");
+          S.dsSrcCtx = S.dsSrcCanvas.getContext("2d");
+        }
+        if (S.dsSrcW !== w || S.dsSrcH !== h || !S.dsSrcImg) {
+          S.dsSrcW = w; S.dsSrcH = h;
+          S.dsSrcCanvas.width = w;
+          S.dsSrcCanvas.height = h;
+          S.dsSrcImg = S.dsSrcCtx.createImageData(w, h);
+        }
+        S.dsSrcImg.data.set(fb);
+        S.dsSrcCtx.putImageData(S.dsSrcImg, 0, 0);
+        var halfH = h >> 1;
+        var outW = w, outH = h;
+        if (S.dsLayout === "side") { outW = w * 2; outH = halfH; }
+        else if (S.dsLayout === "hybrid") { outW = w * 3; outH = h; }
+        if (S.canvas.width !== outW || S.canvas.height !== outH) {
+          S.w = outW; S.h = outH;
+          S.canvas.width = outW;
+          S.canvas.height = outH;
+          S.g2d = S.canvas.getContext("2d");
+          S.g2d.imageSmoothingEnabled = false;
+        }
+        if (S.dsLayout === "side") {
+          S.g2d.drawImage(S.dsSrcCanvas, 0, 0, w, halfH, 0, 0, w, halfH);
+          S.g2d.drawImage(S.dsSrcCanvas, 0, halfH, w, halfH, w, 0, w, halfH);
+        } else if (S.dsLayout === "hybrid") {
+          S.g2d.fillStyle = "#080305";
+          S.g2d.fillRect(0, 0, outW, outH);
+          S.g2d.drawImage(S.dsSrcCanvas, 0, 0, w, halfH, 0, 0, w * 2, h);
+          S.g2d.drawImage(S.dsSrcCanvas, 0, halfH, w, halfH, w * 2, halfH, w, halfH);
+        } else if (S.dsLayout === "swap") {
+          S.g2d.drawImage(S.dsSrcCanvas, 0, halfH, w, halfH, 0, 0, w, halfH);
+          S.g2d.drawImage(S.dsSrcCanvas, 0, 0, w, halfH, 0, halfH, w, halfH);
+        }
+      } else {
+        if (S.w !== w || S.h !== h || S.canvas.width !== w || S.canvas.height !== h || !S.img) {
+          S.w = w; S.h = h;
+          S.canvas.width = w;
+          S.canvas.height = h;
+          S.g2d = S.canvas.getContext("2d");
+          S.img = S.g2d.createImageData(w, h);
+        }
+        S.img.data.set(fb);
+        S.g2d.putImageData(S.img, 0, 0);
+      }
       S.fpsFrames++;
       var now = performance.now();
       if (!S.fpsLastMs) S.fpsLastMs = now;
@@ -435,9 +480,13 @@
     var rect = S.canvas.getBoundingClientRect();
     var nx = (e.clientX - rect.left) / rect.width;
     var ny = (e.clientY - rect.top) / rect.height;
-    if (ny >= 0.5 && ny <= 1.0 && nx >= 0 && nx <= 1) {
-      S.touchX = nx;
-      S.touchY = (ny - 0.5) * 2.0;
+    var r = { x: 0, y: 0.5, w: 1, h: 0.5 };
+    if (S.dsLayout === "side") r = { x: 0.5, y: 0, w: 0.5, h: 1.0 };
+    else if (S.dsLayout === "hybrid") r = { x: 2 / 3, y: 0.5, w: 1 / 3, h: 0.5 };
+    else if (S.dsLayout === "swap") r = { x: 0, y: 0, w: 1, h: 0.5 };
+    if (nx >= r.x && nx <= r.x + r.w && ny >= r.y && ny <= r.y + r.h) {
+      S.touchX = (nx - r.x) / r.w;
+      S.touchY = (ny - r.y) / r.h;
       S.touchDown = true;
     } else {
       S.touchDown = false;
@@ -530,13 +579,17 @@
         var biosPath = typeof optsOrBios === "string" ? optsOrBios : (optsOrBios && optsOrBios.biosPath ? optsOrBios.biosPath : null);
         var resScale = (optsOrBios && typeof optsOrBios === "object" && optsOrBios.resScale) ? Number(optsOrBios.resScale) : 1;
         var widescreen = !!(optsOrBios && typeof optsOrBios === "object" && optsOrBios.widescreen);
+        var customTextures = !!(optsOrBios && typeof optsOrBios === "object" && optsOrBios.customTextures);
+        var runAhead = (optsOrBios && typeof optsOrBios === "object" && optsOrBios.runAhead) ? Number(optsOrBios.runAhead) : 0;
         try {
           var res = await invoke("native_load", {
             sys: sysId,
             path: romPath,
             biosPath: biosPath || null,
             resScale: resScale,
-            widescreen: widescreen
+            widescreen: widescreen,
+            customTextures: customTextures,
+            runAhead: runAhead
           });
           if (!res || !res.ok) {
             S.lastError = (res && res.error) ? res.error : ("failed to boot " + sysId.toUpperCase());
@@ -602,6 +655,12 @@
         S.turboA = !!(opts && opts.a);
         S.turboB = !!(opts && opts.b);
         S.turboHz = (opts && Number(opts.hz)) ? Number(opts.hz) : 0;
+      },
+      setDsLayout: function (mode) {
+        S.dsLayout = mode || "stacked";
+      },
+      setRunAhead: function (frames) {
+        if (S.loaded) invoke("native_set_runahead", { frames: Number(frames) || 0 }).catch(function () {});
       },
       setBinds: function (b) { if (b) S.binds = Object.assign({}, defBinds, b); },
       setPadBinds: function (pb) { S.padBinds = pb || null; },

@@ -1,6 +1,6 @@
 [package]
 name = "omnis"
-version = "1.3.0"
+version = "1.4.0"
 description = "Omnis - all-in-one emulation, in Rust"
 edition = "2021"
 

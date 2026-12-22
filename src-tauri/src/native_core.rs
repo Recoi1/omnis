@@ -23,6 +23,11 @@ type FnReset = unsafe extern "C" fn();
 type FnSetInput = unsafe extern "C" fn(u32, i16, i16, c_float, c_float, c_int);
 type FnSetInputEx = unsafe extern "C" fn(u32, i16, i16, i16, i16, i16, i16, c_float, c_float, c_int);
 type FnSetVideoOpts = unsafe extern "C" fn(c_int, c_int);
+type FnSetCustomTextures = unsafe extern "C" fn(c_int);
+type FnSetRunAhead = unsafe extern "C" fn(c_int);
+type FnSetNetP2 = unsafe extern "C" fn(c_int, u32, i16, i16, i16, i16);
+type FnStateSaveBuf = unsafe extern "C" fn(*mut u8, u32, *mut u32) -> c_int;
+type FnStateLoadBuf = unsafe extern "C" fn(*const u8, u32) -> c_int;
 type FnSaveState = unsafe extern "C" fn(*const c_char) -> c_int;
 type FnLoadState = unsafe extern "C" fn(*const c_char) -> c_int;
 type FnDiscCount = unsafe extern "C" fn() -> c_int;
@@ -129,6 +134,11 @@ struct NativeApi {
     set_input: FnSetInput,
     set_input_ex: Option<FnSetInputEx>,
     set_video_opts: Option<FnSetVideoOpts>,
+    set_custom_textures: Option<FnSetCustomTextures>,
+    set_runahead: Option<FnSetRunAhead>,
+    set_net_p2: Option<FnSetNetP2>,
+    state_save_buf: Option<FnStateSaveBuf>,
+    state_load_buf: Option<FnStateLoadBuf>,
     save_state: Option<FnSaveState>,
     load_state: Option<FnLoadState>,
     disc_count: Option<FnDiscCount>,
@@ -186,6 +196,11 @@ fn open_api() -> Result<NativeApi, String> {
             set_input: load_sym(hmod, b"omnis_set_input\0")?,
             set_input_ex: load_sym(hmod, b"omnis_set_input_ex\0").ok(),
             set_video_opts: load_sym(hmod, b"omnis_set_video_opts\0").ok(),
+            set_custom_textures: load_sym(hmod, b"omnis_set_custom_textures\0").ok(),
+            set_runahead: load_sym(hmod, b"omnis_set_runahead\0").ok(),
+            set_net_p2: load_sym(hmod, b"omnis_set_net_p2\0").ok(),
+            state_save_buf: load_sym(hmod, b"omnis_state_save_buf\0").ok(),
+            state_load_buf: load_sym(hmod, b"omnis_state_load_buf\0").ok(),
             save_state: load_sym(hmod, b"omnis_save_state\0").ok(),
             load_state: load_sym(hmod, b"omnis_load_state\0").ok(),
             disc_count: load_sym(hmod, b"omnis_disc_count\0").ok(),
@@ -232,6 +247,7 @@ pub fn auto_find_bios(sys: &str, custom: Option<&str>) -> Option<String> {
     let home = std::env::var("USERPROFILE").unwrap_or_default();
     let appdata = std::env::var("APPDATA").unwrap_or_default();
     let dirs = [
+        core_manager::bios_folder_path(),
         Path::new(&home).join("Documents").join("Omnis").join("bios"),
         Path::new(&appdata).join("Omnis").join("bios"),
         Path::new(&appdata).join("Omnis").join("system"),
@@ -260,7 +276,13 @@ enum Cmd {
         bios: String,
         res_scale: i32,
         widescreen: bool,
+        custom_textures: bool,
+        run_ahead: i32,
         reply: mpsc::Sender<Result<i32, String>>,
+    },
+    SetRunAhead {
+        frames: i32,
+        reply: mpsc::Sender<Result<(), String>>,
     },
     Step {
         buttons: u32,
@@ -331,14 +353,20 @@ fn worker_tx() -> &'static mpsc::Sender<Cmd> {
 
                 while let Ok(cmd) = rx.recv() {
                     match cmd {
-                        Cmd::Load { sys, path, bios, res_scale, widescreen, reply } => {
+                        Cmd::Load { sys, path, bios, res_scale, widescreen, custom_textures, run_ahead, reply } => {
                             vb_core = None;
                             // Check if user selected (or system requires) a downloaded runtime Libretro core
                             if let Some((spec, core_path)) = core_manager::resolve_active_runtime_core(&sys) {
                                 if spec.kind == CoreKind::Libretro {
                                     let res = ensure(&mut api).and_then(|a| {
+                                        if let Some(sct) = a.set_custom_textures {
+                                            unsafe { sct(if custom_textures { 1 } else { 0 }) };
+                                        }
                                         if let Some(svo) = a.set_video_opts {
                                             unsafe { svo(res_scale as c_int, if widescreen { 1 } else { 0 }) };
+                                        }
+                                        if let Some(sra) = a.set_runahead {
+                                            unsafe { sra(0) };
                                         }
                                         let Some(load_lr) = a.load_libretro else {
                                             return Err("omnis_native.dll missing libretro host".to_string());
@@ -388,8 +416,14 @@ fn worker_tx() -> &'static mpsc::Sender<Cmd> {
                                 continue;
                             }
                             let res = ensure(&mut api).and_then(|a| {
+                                if let Some(sct) = a.set_custom_textures {
+                                    unsafe { sct(if custom_textures { 1 } else { 0 }) };
+                                }
                                 if let Some(svo) = a.set_video_opts {
                                     unsafe { svo(res_scale as c_int, if widescreen { 1 } else { 0 }) };
+                                }
+                                if let Some(sra) = a.set_runahead {
+                                    unsafe { sra(run_ahead as c_int) };
                                 }
                                 let c_sys = CString::new(sys).map_err(|_| "bad sys")?;
                                 let c_path = CString::new(path).map_err(|_| "bad path")?;
@@ -445,10 +479,30 @@ fn worker_tx() -> &'static mpsc::Sender<Cmd> {
                                 continue;
                             }
                             let res = ensure(&mut api).and_then(|a| unsafe {
-                                if let Some(ex) = a.set_input_ex {
-                                    ex(buttons, lx, ly, rx, ry, lt, rt, tx, ty, if touch_down { 1 } else { 0 });
+                                let hook = crate::netplay::on_frame_step(crate::netplay::NetPad {
+                                    buttons, lx, ly, rx, ry,
+                                });
+                                if let Some(ref st_bytes) = hook.incoming_state {
+                                    if let Some(load_buf) = a.state_load_buf {
+                                        load_buf(st_bytes.as_ptr(), st_bytes.len() as u32);
+                                    }
+                                }
+                                if let Some(set_p2) = a.set_net_p2 {
+                                    if hook.active {
+                                        set_p2(1, hook.p2_pad.buttons, hook.p2_pad.lx, hook.p2_pad.ly, hook.p2_pad.rx, hook.p2_pad.ry);
+                                    } else {
+                                        set_p2(0, 0, 0, 0, 0, 0);
+                                    }
+                                }
+                                let (p1_b, p1_lx, p1_ly, p1_rx, p1_ry) = if let Some(ov) = hook.p1_override {
+                                    (ov.buttons, ov.lx, ov.ly, ov.rx, ov.ry)
                                 } else {
-                                    (a.set_input)(buttons, lx, ly, tx, ty, if touch_down { 1 } else { 0 });
+                                    (buttons, lx, ly, rx, ry)
+                                };
+                                if let Some(ex) = a.set_input_ex {
+                                    ex(p1_b, p1_lx, p1_ly, p1_rx, p1_ry, lt, rt, tx, ty, if touch_down { 1 } else { 0 });
+                                } else {
+                                    (a.set_input)(p1_b, p1_lx, p1_ly, tx, ty, if touch_down { 1 } else { 0 });
                                 }
                                 let mut w: c_int = 0;
                                 let mut h: c_int = 0;
@@ -456,6 +510,15 @@ fn worker_tx() -> &'static mpsc::Sender<Cmd> {
                                 let ok = (a.step)(&mut w, &mut h, &mut af);
                                 if ok == 0 {
                                     return Err("core not loaded".into());
+                                }
+                                if hook.should_push_state {
+                                    if let Some(save_buf) = a.state_save_buf {
+                                        let mut sbuf = vec![0u8; 8 * 1024 * 1024];
+                                        let mut out_sz: u32 = 0;
+                                        if save_buf(sbuf.as_mut_ptr(), sbuf.len() as u32, &mut out_sz) != 0 && out_sz > 0 {
+                                            crate::netplay::send_state_snapshot(&sbuf[..out_sz as usize]);
+                                        }
+                                    }
                                 }
                                 let w_u = w.max(0) as usize;
                                 let h_u = h.max(0) as usize;
@@ -603,6 +666,14 @@ fn worker_tx() -> &'static mpsc::Sender<Cmd> {
                             });
                             let _ = reply.send(res);
                         }
+                        Cmd::SetRunAhead { frames, reply } => {
+                            let res = ensure(&mut api).map(|a| {
+                                if let Some(sra) = a.set_runahead {
+                                    unsafe { sra(frames as c_int) };
+                                }
+                            });
+                            let _ = reply.send(res);
+                        }
                     }
                 }
             })
@@ -611,11 +682,19 @@ fn worker_tx() -> &'static mpsc::Sender<Cmd> {
     })
 }
 
-pub fn load(sys: String, path: String, bios_path: Option<String>, res_scale: i32, widescreen: bool) -> Result<i32, String> {
+pub fn load(sys: String, path: String, bios_path: Option<String>, res_scale: i32, widescreen: bool, custom_textures: bool, run_ahead: i32) -> Result<i32, String> {
     let bios = auto_find_bios(&sys, bios_path.as_deref()).unwrap_or_else(|| bios_path.unwrap_or_default());
     let (rtx, rrx) = mpsc::channel();
     worker_tx()
-        .send(Cmd::Load { sys, path, bios, res_scale, widescreen, reply: rtx })
+        .send(Cmd::Load { sys, path, bios, res_scale, widescreen, custom_textures, run_ahead, reply: rtx })
+        .map_err(|_| "native core worker unavailable".to_string())?;
+    rrx.recv().map_err(|_| "native core worker dropped".to_string())?
+}
+
+pub fn set_runahead(frames: i32) -> Result<(), String> {
+    let (rtx, rrx) = mpsc::channel();
+    worker_tx()
+        .send(Cmd::SetRunAhead { frames, reply: rtx })
         .map_err(|_| "native core worker unavailable".to_string())?;
     rrx.recv().map_err(|_| "native core worker dropped".to_string())?
 }

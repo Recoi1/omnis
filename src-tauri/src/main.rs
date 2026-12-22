@@ -2,6 +2,7 @@
 
 mod core_manager;
 mod native_core;
+mod netplay;
 mod vb_core;
 
 use serde::Serialize;
@@ -196,14 +197,38 @@ fn pick_bios() -> Option<String> {
 }
 
 #[tauri::command]
-fn native_load(sys: String, path: String, bios_path: Option<String>, res_scale: Option<i32>, widescreen: Option<bool>) -> serde_json::Value {
+fn native_load(
+    sys: String,
+    path: String,
+    bios_path: Option<String>,
+    res_scale: Option<i32>,
+    widescreen: Option<bool>,
+    custom_textures: Option<bool>,
+    run_ahead: Option<i32>,
+) -> serde_json::Value {
     let known = all_known_exts();
     let resolved_path = match core_manager::resolve_zipped_rom(&path, &sys, &known) {
         Ok(p) => p,
         Err(e) => return serde_json::json!({ "ok": false, "error": e }),
     };
-    match native_core::load(sys, resolved_path, bios_path, res_scale.unwrap_or(1), widescreen.unwrap_or(false)) {
+    match native_core::load(
+        sys,
+        resolved_path,
+        bios_path,
+        res_scale.unwrap_or(1),
+        widescreen.unwrap_or(false),
+        custom_textures.unwrap_or(false),
+        run_ahead.unwrap_or(0),
+    ) {
         Ok(sr) => serde_json::json!({ "ok": true, "sample_rate": sr }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn native_set_runahead(frames: i32) -> serde_json::Value {
+    match native_core::set_runahead(frames) {
+        Ok(_) => serde_json::json!({ "ok": true }),
         Err(e) => serde_json::json!({ "ok": false, "error": e }),
     }
 }
@@ -439,6 +464,141 @@ async fn check_updates() -> serde_json::Value {
     tauri::async_runtime::spawn_blocking(move || core_manager::check_github_updates(&cur))
         .await
         .unwrap_or_else(|_| serde_json::json!({ "ok": false, "error": "update worker error" }))
+}
+
+#[tauri::command]
+async fn install_latest_update(app: tauri::AppHandle) -> serde_json::Value {
+    let res = tauri::async_runtime::spawn_blocking(core_manager::download_and_run_update)
+        .await
+        .unwrap_or_else(|_| Err("update worker error".into()));
+    match res {
+        Ok(path) => {
+            let app_clone = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(450));
+                app_clone.exit(0);
+            });
+            serde_json::json!({ "ok": true, "path": path })
+        }
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn restore_all_saves() -> serde_json::Value {
+    let Some(src) = rfd::FileDialog::new()
+        .set_title("Import Omnis Saves Backup (.zip)")
+        .add_filter("ZIP Archive", &["zip"])
+        .pick_file()
+    else {
+        return serde_json::json!({ "ok": false, "cancelled": true });
+    };
+    match core_manager::restore_saves_backup(&src) {
+        Ok((count, bytes)) => serde_json::json!({ "ok": true, "count": count, "bytes": bytes }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn portable_status() -> serde_json::Value {
+    serde_json::json!({
+        "portable": core_manager::is_portable(),
+        "data_dir": core_manager::app_data_root().to_string_lossy(),
+    })
+}
+
+#[tauri::command]
+fn toggle_portable_mode() -> serde_json::Value {
+    match core_manager::toggle_portable_mode() {
+        Ok(p) => serde_json::json!({
+            "ok": true,
+            "portable": p,
+            "data_dir": core_manager::app_data_root().to_string_lossy(),
+        }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn install_texture_pack(sys: String) -> serde_json::Value {
+    let Some(zip_path) = rfd::FileDialog::new()
+        .set_title("Install HD Texture Pack (.zip)")
+        .add_filter("Texture Pack ZIP", &["zip"])
+        .pick_file()
+    else {
+        return serde_json::json!({ "ok": false, "cancelled": true });
+    };
+    match core_manager::install_texture_pack(&sys, &zip_path) {
+        Ok((count, dir)) => serde_json::json!({ "ok": true, "count": count, "dir": dir }),
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn import_dropped_paths(paths: Vec<String>) -> serde_json::Value {
+    let mut results: Vec<serde_json::Value> = Vec::new();
+    for raw in paths {
+        let p = Path::new(&raw);
+        if p.is_dir() {
+            results.push(serde_json::json!({ "kind": "folder", "path": raw }));
+            continue;
+        }
+        if !p.is_file() { continue; }
+        let fname = p.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let lower = fname.to_lowercase();
+        if core_manager::is_known_bios_filename(&lower) {
+            match core_manager::import_bios_file(p) {
+                Ok(dest) => results.push(serde_json::json!({ "kind": "bios", "name": fname, "dest": dest })),
+                Err(e) => results.push(serde_json::json!({ "kind": "error", "name": fname, "error": e })),
+            }
+            continue;
+        }
+        if let Some(sys) = detect_sys(&raw).map(|c| c.id) {
+            let mut name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            if name.to_lowercase().ends_with(".nkit") {
+                name.truncate(name.len() - 5);
+            }
+            results.push(serde_json::json!({
+                "kind": "rom",
+                "game": { "name": name, "path": raw, "sys": sys }
+            }));
+        } else {
+            results.push(serde_json::json!({ "kind": "unknown", "name": fname }));
+        }
+    }
+    serde_json::json!({ "items": results })
+}
+
+#[tauri::command]
+fn netplay_host(port: Option<u16>) -> serde_json::Value {
+    match netplay::host(port.unwrap_or(55435)) {
+        Ok(v) => v,
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn netplay_join(addr: String) -> serde_json::Value {
+    match netplay::join(&addr) {
+        Ok(v) => v,
+        Err(e) => serde_json::json!({ "ok": false, "error": e }),
+    }
+}
+
+#[tauri::command]
+fn netplay_disconnect() -> serde_json::Value {
+    netplay::disconnect();
+    serde_json::json!({ "ok": true })
+}
+
+#[tauri::command]
+fn netplay_sync() -> serde_json::Value {
+    serde_json::json!({ "ok": netplay::request_sync() })
+}
+
+#[tauri::command]
+fn netplay_status() -> serde_json::Value {
+    netplay::status()
 }
 
 #[tauri::command]
@@ -1080,10 +1240,13 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             systems, detect, pick_file, pick_bios, read_file_bytes,
             native_load, native_step, native_reset, native_unload, native_save_state, native_load_state,
-            native_disc_info, native_disc_swap, native_apply_cheats, native_rewind,
+            native_disc_info, native_disc_swap, native_apply_cheats, native_rewind, native_set_runahead,
             save_game_bytes, load_game_bytes, save_state_thumb, state_meta, save_screenshot,
             cores_catalog, core_download, core_download_progress, core_remove, core_set_active, core_resolve, core_launch_standalone,
-            bios_status, open_bios_folder, open_saves_folder, open_screenshots_folder, backup_all_saves, pick_cover_image, check_updates,
+            bios_status, open_bios_folder, open_saves_folder, open_screenshots_folder,
+            backup_all_saves, restore_all_saves, portable_status, toggle_portable_mode,
+            install_texture_pack, import_dropped_paths, pick_cover_image, check_updates, install_latest_update,
+            netplay_host, netplay_join, netplay_disconnect, netplay_sync, netplay_status,
             gamepad_poll, gamepad_list,
             ra_login, ra_logout, ra_set_options, ra_load_game, ra_unload_game, ra_poll_state, ra_get_achievements, ra_tick_ext_ram,
             pick_folder, scan_folder, quit, lookup
